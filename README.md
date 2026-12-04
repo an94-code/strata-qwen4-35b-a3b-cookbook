@@ -1,0 +1,114 @@
+# strata-qwen4-35b-a3b-cookbook
+
+Reproducible measurements for **Strata / Qwen4-35B-A3B** (GGUF architecture `qwen4exp`, compiled geometry `q4_lite`) on a two-GPU Windows desktop: **RTX 4080 Laptop 12 GB (sm_89) + RTX 2080Ti 22 GB (sm_75, external card; measured 2.4 GB/s PCIe vs 24.1 GB/s on the internal 4080)**, 32 GB RAM.
+
+Companion to [`strata-dual-gpu-cookbook`](https://github.com/an94-code/strata-dual-gpu-cookbook) (Qwen3.8-Flash-Next, `flash_next`). Same method, different shape.
+
+> 🔴 **This is an observation set, not a recommended configuration.**
+> The engine build here comes from an **unmerged pull request** (#7774), two allocation flags were found not to reach the allocator, and three tiers were measured 6 times, two only 4 times. No "sweet spot" and no production recommendation is claimed. See [The three traps](#the-three-traps).
+
+## What was run
+
+| | |
+|---|---|
+| Engine | `strata 0.1.73`, built from **PR #7774 head** `ac85058cad203cbd5aa2ea726fe2156a162eb0ef` (`-DSTRATA_GEOMETRY=q4_lite`, CUDA 13.0.48, MSVC 19.44) |
+| Model | Unsloth `Qwen4-35B-A3B-GGUF` **UD-IQ4_XS**, shard 1 `20,516,282,464 B` (`sha256 513d029c…3120c`), shard 2 `11,520,258,240 B` (`sha256 419b9385…b4b4`) |
+| Trunk view | `qwen4_split_gguf.py` → **18.55 GiB**, **1,021 tensors**, `block_count 40`, in-file MTP block and `per_layer_token_embd.weight` dropped |
+| Pack | `iq_pack.py --compat-bf16` → **782 MB**, 10 files (`dense.bin` 772 MB, 901 tensors in the index, 252 native) |
+| PLE | read from the **original shard 2** with `--ple-gguf`, `--ple-io mmap` |
+| Both GPUs | 4080 Laptop 12,282 MiB / 2080Ti 22,528 MiB |
+
+## Why the PR, and not the release tag
+
+The published GGUF is `block_count 41` (40 trunk layers + `blk.40`, the MTP block) with `nextn_predict_layers 1`. In `v0.2.25`, `read_geometry` reads `block_count` straight into `n_layers` and the `qwen4exp` path never reads `nextn_predict_layers`; `geometry_unsupported()` compares field by field, so the file is **refused at load**:
+
+```
+qwen4exp.block_count = 41, the kernels are compiled for 40
+```
+
+Compiling for 41 is not a way out either: `geometry_checks` requires the layer count to be a multiple of `full_attention_interval`, and 41 % 4 ≠ 0. PR #7774 derives the trunk (`block_count - nextn_predict_layers`), ships `tools/qwen4_split_gguf.py` (splits the merged tensors **and** cuts the trunk), fixes the `qwen4` pre-tokenizer, and derives `qsa_pattn`'s `G` from the compiled geometry instead of pinning 12.
+
+## Build
+
+```sh
+cmake -S engine -B build-q4lite -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_BUILD_TESTS=OFF \
+      -DCMAKE_CUDA_ARCHITECTURES="75;89" -DSTRATA_GEOMETRY=q4_lite
+cmake --build build-q4lite --target strata -j 10
+```
+
+- **Both architectures, quoted.** `75` alone gives a binary the 4080 cannot load: `no kernel image is available for execution on the device`. In PowerShell the quotes are part of the argument, not decoration — an unquoted `;` splits the command and cmake silently receives only `75`.
+- **No `-DSTRATA_EXPERIMENTAL_SM60`.** That is the sm_6x/7x experimental path; the reference build used it for a V100 (sm_70). Add it only if `75;89` fails.
+
+## Model preparation
+
+```sh
+python terminal/tools/qwen4_split_gguf.py --gguf <shard1>.gguf --out qwen4-35b-a3b-trunk40.gguf
+python terminal/tools/iq_pack.py --gguf qwen4-35b-a3b-trunk40.gguf --out pack-trunk40 --compat-bf16
+python terminal/tools/make_profile.py --no-base --n-layer 40 --n-expert 256 --out expert-profile.bin
+```
+
+Checks that catch a wrong splitter (predicted before running, then confirmed):
+
+- **tensor count 1,021** = 911 − 30 (`blk.40` holds 30 tensors, not the 6 named `nextn.*`) + 140 (merged tensors split in two: `attn_qkv_gate` 30, `ssm_beta_alpha` 30, `hc_attn_down_inject` 40, `hc_ffn_down_inject` 40);
+- **size 18.55 GiB** = 19.10 GiB − 566.4 MiB (`blk.40`: 38.4 dense + 528.0 experts);
+- `expert-profile.bin` is **81,944 B** = 24 + 10,240×4 + 40×256×4.
+
+## Run
+
+See `configs/`. Two paths must be named explicitly:
+
+- `--native-dense-gguf` **must** be the trunk view. With only `--native`, the engine adds the `--ple-gguf` file to the dense list as well and refuses every tensor it holds twice.
+- `--ple-gguf` **must** be the original **shard 2** (the file that holds `per_layer_token_embd.weight`). Point it at shard 1 and the table is not found; the file is then treated as another dense shard and you get `duplicate split shard number`.
+
+## Measured (two-GPU, 16K prompt, `--spec 2`)
+
+| ctx | KV | split | experts resident | free VRAM 4080/2080Ti | prefill t/s | decode t/s (steady) |
+|---:|---|---:|---:|---|---:|---:|
+| 32,768 | fp16 | 13 | 10,240 | 2,751 / 5,608 MiB | 2,518 | 97.9 |
+| 131,072 | int8 | 13 | 10,240 | 0 / 5,022 | 2,857 | ~107 |
+| 262,144 | int8 | 13 | 10,240 | 0 / 3,954 | **2,865** | **104.5** |
+| 524,288 | int8 | 13 | 9,609 | 0 / 1,812 | 2,827 | ~100 |
+| 1,048,576 | int8 | 13 | 6,761 | 0 / 1,316 | 1,703 | 19 (single cold run) |
+| 1,048,576 | q4_0 | 12 | 9,609 | 0 / 1,760 | 1,620 | 43–79, **does not converge** |
+
+READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB.
+
+Reference on the PR author's 2×V100-16GB: decode 101.7 t/s, 4K prefill 2,548, 16K prefill 4,083.
+
+## Method: four numbers, and one rule that changes them all
+
+Every tier reports exactly four numbers: **free VRAM (each card)**, **free system RAM**, **prefill**, **decode**.
+
+**A first-token measurement is 37 % lower than the steady state.** Same tier, same process, same prompt: `84.3 → 119.7 → 113.8 → 116.3` t/s. A fresh process reproduces the low number every time. So:
+
+- a **cross-process single run** answers *"does it start"*, nothing else;
+- **judge stability on ≥ 6 runs**, and read the *shape*: monotonic rise = warm-up (drop the first runs), non-monotonic = instability (no stretch of it is usable).
+
+Two tiers moved from "unstable" to "warm-up" once the run count went from 3 to 6 (131K: 84 → 113.9 → 107; 524K: 56.6 → 101.8 → 99.0). 1M with `q4_0` did the opposite: `52.2 → 71.2 → 74.9 → 54.1 → 43.4` — it rises and then falls, which is not a warm-up and is why 1M is reported as **not usable**, not as "slow".
+
+## The three traps
+
+1. **`--vram-reserve-mib` and `--expert-cache` did not reach the allocator.** At 32K, `512` vs `1024` produce an identical 2,751 MiB free and an identical 10,240 slots; at 262K, `1024` vs `1536` and `--expert-cache 8192` likewise change nothing (`10,240` slots, `16,640 MiB` in the INFO line). The engine's own LOW warning recommends raising the reserve, and raising it does nothing. Whether this is a wiring bug or a precondition we missed is asked in the issue; the effect on this table is that *no tier's free VRAM was tuned by us*.
+2. **`--kv-resident` fails at load, with either KV type.** `--kv fp16 --kv-resident 20480` and `--kv int8 --kv-resident 20480` both abort with `cublasGemmEx` status 14. The failure follows `--kv-resident`, not the KV format — which is why 1M has no path that moves KV out of VRAM today, and `--ple-io ram` also fails earlier with Windows error 1453 (quota) on this 32 GB machine.
+3. **More resident experts can be slower.** At 1M with `q4_0` KV: `--layer-split 12` keeps 9,609 experts and decodes at 52–79 t/s; `--layer-split 11` keeps **10,093** experts and decodes at 38–63. Decode follows the slowest card, not the residency rate: every layer moved onto the 2080Ti is a layer the faster sm_89 card does not execute.
+
+## What did not work
+
+- **1M context, int8 KV:** starts, but experts fall to 6,761 and decode to 19 t/s.
+- **1M, `q4_0` KV:** starts with 9,609 experts, but decode never converges (43–79). Not usable; **not** declared dead — it is gated on `--kv-resident` being fixed and on the PR landing.
+- **`--ple-io ram`:** Windows error 1453; `mmap` works.
+
+## Next shape
+
+The engine already carries a ladder of geometry headers: `q4_lite` (35B-A3B), `q4_mid` (122B-A10B class), `q4_big` (397B-A17B class), `q4_deep` (Flash-Next with 64 layers). Everything above the geometry flag — trunk view, merged-tensor split, PLE, `q4_0` KV, layer split — is expected to carry over unchanged.
+
+A **dense** model (e.g. a 27B dense) is a different story: all five headers are MoE, and a dense model moves every weight per token. At ~14 GiB of Q4 weights and this pair's bandwidth, the arithmetic gives ≈28 ms/token ⇒ ~35 t/s ceiling, 25–30 in practice, against 104–116 t/s for the 3B-active MoE. Fine for chat; painful for agent loops.
+
+## License — what covers what
+
+- **Data and documentation** — `README.md`, `cases/`, `configs/`, `data/` — are licensed **CC BY 4.0** (`LICENSE`). Reuse and redistribution, including commercial, is fine with credit to this repository and the upstream engine authors (see "Why the PR" above), and an indication of changes.
+- **Code** — currently none, but any scripts added later — is **MIT** (`LICENSE-MIT`).
+- Neither licence covers the **engine binaries** (not redistributed here) or the **model weights** (their own licence; apache-2.0 per the published GGUF metadata).
+
+

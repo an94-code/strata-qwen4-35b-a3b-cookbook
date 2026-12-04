@@ -1,0 +1,11 @@
+# Qwen4-35B-A3B / q4_lite — measured 2026-12-05 on RTX 4080 Laptop 12GB + RTX 2080Ti 22GB (external, PCIe 2.4 GB/s), 32GB RAM
+# engine: PR #7774 head ac85058 (+q4_lite), CUDA 13.0.48, sm_75;sm_89
+# decode: same-process consecutive runs, steady value (first run dropped; see README "Method")
+ctx_kv	kv	experts_resident	free_vram_4080_mib	free_vram_2080ti_mib	prefill_tps_16k	decode_tps_steady	runs
+32768	fp16	10240	2751	5608	2518	97.9	4
+131072	int8	10240	0	5022	2857	107	6
+262144	int8	10240	0	3954	2865	104.5	6
+524288	int8	9609	0	1812	2827	100	6
+1048576	int8	6761	0	1316	1703	19	1
+1048576	q4_0	9609	0	1760	1620	n/a (43-79, non-monotonic)	6
+

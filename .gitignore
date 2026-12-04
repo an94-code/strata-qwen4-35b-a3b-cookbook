@@ -1,0 +1,6 @@
+*.gguf
+*.bin
+*.zstd
+pack-*/
+logs/*.txt
+!logs/README.md
