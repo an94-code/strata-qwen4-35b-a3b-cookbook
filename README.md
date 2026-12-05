@@ -99,6 +99,20 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | q4_0 | **10,240** | 2,415 | 1,750 | 4.41 | 6,784 | 1,692 | 161.7 |
 
 fp16 does not fail — it starts and collapses: the cache falls to 2,850 slots and one request streams 36,344 experts. fp8 is byte-identical to int8 in every counter (same bytes per cell), so it buys nothing here. **k8v4 is the free lunch**: 10,087 slots, 1,209 MiB left on the primary card, 7,396 streamed, 145.8 t/s — between int8 and q4_0 on both counts. Quality was not tested in this round.
+### Needle test at 780K (2026-12-05)
+
+Material: the Liu Cixin trilogy (epub → 1,408,284 UTF-8 chars, 1.8 chars/token on this model). Whole book tokenizes to 797,190 tokens, over a 786,432 context, so it was trimmed to **780,000 tokens**. Three hand-inserted facts — absent from the book — sit at **5 % / 50 % / 95 %** token depth (positions 39,000 / 390,000 / 741,000): 7319, 4471, 8823. One question at the end asks for the three numbers in order; 128 tokens generated; same material, same question, same args for every row.
+
+| KV | answer | order correct | prefill | decode | streamed |
+|---|---|---|---:|---:|---:|
+| int8 | 7319、4471、8823 | ✅ | 1,976 t/s (395 s) | 60.2 | 319,118 |
+| q4_0 | 7319、4471、8823 | ✅ | 1,651 (472 s) | 53.5 | **0** |
+| k8v4 run A | 8823、7319、4471 | ❌ | 1,783 (438 s) | 61.3 | 319,247 |
+| k8v4 run B | 7319、4471、8823 | ✅ | 1,781 (436 s) | 56.9 | 319,165 |
+
+**All three digits were retrieved at all three depths in every run** — no needle was lost. What differed: k8v4 returned the right values in the wrong order once and the right order once, so **its ordering is unstable**; int8 and q4_0 were right on their single run, but q4_0's answer degenerated into an English chain-of-thought after the three numbers. Every run also **invented provenance** (chapter, character, which book) — the numbers were real, the citations were not.
+
+Side observation: at 780K, int8 and k8v4 stream ~319k experts per request (16K: 3,348), while **q4_0 streams 0** — the KV type decides whether the experts stay resident at this depth.
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
 ⚠️ **The 1M rows and every number in `data/measured.tsv` were taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it on our **0.1.73 build** raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05). (The flag was only measured on 0.1.73; 0.1.74 + flag was not run.)
