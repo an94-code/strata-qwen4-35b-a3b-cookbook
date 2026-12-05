@@ -1,0 +1,12 @@
+# Qwen4-35B-A3B / q4_lite — measured 2026-12-05 13:2x on the OFFICIAL shape engine (feed seq 145, strata-q4-lite 0.1.74, cuda13 build 4b13772d7b0a)
+# hardware: RTX 4080 Laptop 12GB (sm_89) + RTX 2080Ti 22GB (external), 32GB RAM
+# args: --layer-split 13 --prefill 4096 --spec 2 --vram-reserve-mib 512 --ple-io mmap --expert-cache auto
+# cards cleaned first: 4080 105 MiB / 2080Ti 0 MiB used; system free 24.0 GiB
+# decode: same-process, 6 requests, 16K prompt, cold-vs-steady read on the shape (last 3 reported)
+# NOTE: no STRATA_NO_ARENA_THP in the environment (it costs ~9% and adds scatter; see README Status)
+ctx_kv	kv	experts_resident	free_vram_4080_mib	prefill_tps_16k	decode_tps_steady	runs
+32768	fp16	10240	2741	2447	118.3	6
+131072	int8	10240	2477	2750	120.9	6
+262144	int8	10240	1999	2752	121.9	6
+524288	int8	10240	2399	2699	n/a (118-141, non-monotonic)	6
+1048576	q4_0	10240	2415	1670	n/a (single run 47.7; with yarn 6 runs 51.9-127.8)	1

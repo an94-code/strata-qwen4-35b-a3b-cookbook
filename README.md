@@ -11,7 +11,7 @@ Companion to [`strata-dual-gpu-cookbook`](https://github.com/an94-code/strata-du
 
 | | |
 |---|---|
-| Engine | `strata 0.1.73`, built from **PR #7774 head** `ac85058cad203cbd5aa2ea726fe2156a162eb0ef` (`-DSTRATA_GEOMETRY=q4_lite`, CUDA 13.0.48, MSVC 19.44) |
+| Engine | official shape engine **`strata-q4-lite 0.1.74`** (feed `sequence 145`, cuda13 build `4b13772d7b0a`) for the 0.1.74 rows; **`strata 0.1.73`**, built from PR #7774 head `ac85058cad203cbd5aa2ea726fe2156a162eb0ef`, for the 1M rows and `data/measured.tsv` (`-DSTRATA_GEOMETRY=q4_lite`, CUDA 13.0.48, MSVC 19.44) |
 | Model | Unsloth `Qwen4-35B-A3B-GGUF` **UD-IQ4_XS**, shard 1 `20,516,282,464 B` (`sha256 513d029c…3120c`), shard 2 `11,520,258,240 B` (`sha256 419b9385…b4b4`) |
 | Trunk view | `qwen4_split_gguf.py` → **18.55 GiB**, **1,021 tensors**, `block_count 40`, in-file MTP block and `per_layer_token_embd.weight` dropped |
 | Pack | `iq_pack.py --compat-bf16` → **782 MB**, 10 files (`dense.bin` 772 MB, 901 tensors in the index, 252 native) |
@@ -32,9 +32,9 @@ Compiling for 41 is not a way out either: `geometry_checks` requires the layer c
 
 - PR #7774 is **closed** (GitHub reports `merged: false`); the work was absorbed upstream by another route.
 - The official feed served by the current release (`app 0.2.27`) lists a `q4_lite` **shape engine 0.1.74** (packages published under `v0.2.26`, fed as `sequence 145`, channel `stable`). Its Windows CUDA12 package lists `sm_60 sm_61 sm_70 sm_75 sm_80 sm_86 sm_89 sm_120` — i.e. both cards used here. The main engine in the same feed is still 0.1.73.
-- Everything measured here comes from **our own build** of head `ac85058` (`strata 0.1.73`), not from 0.1.74. Re-measuring on the official shape engine is the obvious next step; until then read the table as observations on 0.1.73.
+- The **1M rows and `data/measured.tsv`** come from **our own build** of head `ac85058` (`strata 0.1.73`); the other rows are from the official 0.1.74 shape engine (see below).
 - **The trunk split is still required on 0.1.74.** Its pack tool refuses the raw shard: `this GGUF uses llama.cpp's merged tensors (attn_qkv_gate / ssm_beta_alpha / hc_*_down_inject); write the trunk view with terminal/tools/qwen4_split_gguf.py and pack that file`. The engine itself raised no geometry error for `block_count 41` — it is the toolchain that insists on the trunk view.
-- **First measurements on the official engine** (0.1.74, clean cards, `--layer-split 13`): 32K fp16 kept 10,240 expert slots and decoded 113.8 t/s (single run); 262K int8 kept 10,240 and six runs gave `93.4 → 123.9 / 122.8 / 122.8 / 122.5 / 120.3` (steady **121.9**, last-three 2.0 %). Free VRAM at 262K was 1,999 MiB, consistent with a ~1.5 GiB display reserve plus our 512.
+- **Official-engine sweep** (0.1.74, clean cards, `--layer-split 13`, 16K prompt, 6 requests per tier): 32K **118.3** (prefill 2,447), 131K **120.9** (2,750), 262K **121.9** (2,752), 524K **118–141, does not converge** (2,699). All four kept 10,240 expert slots; free VRAM on the primary card was 2,741 / 2,477 / 1,999 / 2,399 MiB — i.e. the ~1.5 GiB display reserve plus our 512.
 - **Engine A/B, same command:** with identical args, prompt file and a clean card, our 0.1.73 build gives **118.1** at 262K (`86.2 / 106.7 / 119.1 / 118.1 / 118.2 / 117.9`, last-three 0.3 %) against the official **121.9** — i.e. **+3.2 %**, inside the ±11 % process spread. An earlier pairing looked like +17 %; that was confounded, see next point.
 - 🔴 **`STRATA_NO_ARENA_THP=1` was set in every batch file used for the table.** Running the same 262K command with it and without it: **107.9 (range 103–116, 11.3 %)** vs **118.1 (0.3 %)**. The variable costs ~9 % and adds the non-monotonic scatter. **The table below carries it**, so its decode values are probably ~9 % low and noisier than the engine can do.
 
@@ -73,26 +73,28 @@ See `configs/`. Two paths must be named explicitly:
 
 ## Measured (two-GPU, 16K prompt, `--spec 2`)
 
-| ctx | KV | split | experts resident | free VRAM 4080/2080Ti | prefill t/s | decode t/s (steady) | runs |
-|---:|---|---:|---:|---|---:|---:|---:|
-| 32,768 | fp16 | 13 | 10,240 | 2,751 / 5,608 MiB | 2,518 | 97.9 | 4 |
-| 131,072 | int8 | 13 | 10,240 | 0 / 5,022 | 2,857 / ≈2,500 (two rounds) | ~107 | 6 |
-| 262,144 | int8 | 13 | 10,240 | 0 / 3,954 | **2,865** | **104.5** | 4 |
-| 524,288 | int8 | 13 | 9,609 | 0 / 1,812 | 2,827 | ~98 | 6 |
-| 1,048,576 | int8 | 13 | 6,761 | 0 / 1,316 | 1,703 | 19 (single cold run) | 1 |
-| 1,048,576 | q4_0 | 12 | 9,609 | 0 / 1,760 | 1,620 | 43–79, **does not converge** | 5 |
+Rows marked 0.1.74 were measured on the **official shape engine** with clean cards and no `STRATA_NO_ARENA_THP`; the 1M rows are from the 0.1.73 build (kept for the "does it converge" question).
 
-`runs` = consecutive requests in one process. Where a tier has 4 runs, the steady value is the mean of the last 3 (the first is the cold run); the per-tier count is also in `data/measured.tsv`.
+| ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s (steady) | runs |
+|---:|---|---:|---|---:|---:|---:|---:|---:|
+| 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,447 | **118.3** | 6 |
+| 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,750 | **120.9** | 6 |
+| 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,752 | **121.9** | 6 |
+| 524,288 | int8 | 13 | 0.1.74 | 10,240 | 2,399 | 2,699 | 118–141, **does not converge** | 6 |
+| 1,048,576 | int8 | 13 | 0.1.73 | 6,761 | 0 | 1,703 | 19 (single cold run) | 1 |
+| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 | 2,415 | 1,670 | 47.7 single; with yarn 51.9–127.8 | 1 |
 
-⚠️ All table values were taken with `STRATA_NO_ARENA_THP=1` in the environment. Dropping it raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05).
+`runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
-**Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 and 116.3 t/s (11 % apart). The table reports the lower set; treat a steady number as ±~11 % until a tier is re-run several processes deep.
+⚠️ **The 1M rows and every number in `data/measured.tsv` were taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05).
 
-**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (97.9) vs 131K (107) difference is inside that noise.
+**Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 (with the THP variable) and 116.3 t/s. Treat a single-process steady number as ±~11 % until a tier is re-run several processes deep.
+
+**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (118.3) vs 262K (121.9) difference is inside that noise.
 
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
-READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB.
+READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB (0.1.73 runs); at 32K the first run drops ~21 % below steady.
 
 Reference on the PR author's 2×V100-16GB: decode 101.7 t/s, 4K prefill 2,548, 16K prefill 4,083.
 
