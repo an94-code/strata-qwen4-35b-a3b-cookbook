@@ -47,6 +47,32 @@ Two negative results, so nobody spends the time again:
 - `--prompt-cache 40` changes nothing (4.94 → 4.98 s on the tail case, `cache_n` identical at 196,608) and costs ~4.7 GiB of RAM: MemAvailable minimum 1.01 → **0.57 GiB**. Default 6 is enough.
 - `--prompt-cache-spread` changes nothing on head **or** mid edits (`cache_n=0` in both). It only moves where checkpoints are stored; it does not change what matches. Not worth a flag.
 
+🔴 **Pit five — at 780K the numbers come back and the citations are invented.** Three hand-inserted facts at 5 % / 50 % / 95 % depth were retrieved by every KV type (see the [780K needle test](#needle-test-at-780k-2026-12-05)), but nothing else about those answers is trustworthy: `k8v4` returned the right values in the wrong order once out of two runs (**ordering unstable**), `q4_0` degenerated into an English chain-of-thought after the three numbers, and **every run invented its provenance** (book, chapter, characters). The verdict to carry is **"values retrieved, sources not trustworthy"** — not "retrieval passed with citations". Do not quote a 780K answer's source line as evidence of anything.
+
+## Pictures (2026-12-05)
+
+The engine package ships the CPU picture reader: **`strata-vision.exe`** (1,271,808 B, next to `strata.exe`). It needs the model's **mmproj** file — on this machine Unsloth's `mmproj-BF16.gguf` (**902,822,144 B**), which is tensor-identical to the one converted from the owner's `Qwen4-35B-A3B-Vision.strata` (893,190,144 B). The reader reports `own tower (qwen3vl_merger, 27 layers, width 1152) loaded in 0.7 s, on the CPU, 16 threads` — **a separate tower; it does not touch the trunk's 40 blocks**.
+
+Wiring, in the run config (`serve --profile`):
+
+```json
+"vision": { "exe": "...\\strata-vision.exe", "mmproj": "...\\mmproj-BF16.gguf",
+            "model": "...\\qwen4-35b-a3b-trunk40.gguf", "gpu": false, "max_tokens": 300 }
+```
+
+plus the switch **`--vision`** in the engine arguments. The ready line then says `images on`; serve starts the reader itself (no side-car to launch by hand). The default is the **CPU reader for a card under 23.5 GB**, which is this machine (largest card 22 GiB) — the GPU reader wants ~1–1.4 GB of VRAM the experts can use.
+
+Measured (32K context, a 640×480 PNG with three lines of Chinese text and a crimson rectangle):
+
+| what | value |
+|---|---|
+| reader READY | **0.80 s** (towards `1.41 s` to encode one picture on its own) |
+| image tokens | **300** for 640×480 (the community figure for the same size is ~318) |
+| first question | wall **3.40 s**, prompt 365 tok (300 image + 65 text), prefill 886 ms, decode 108 t/s |
+| same picture, second question | wall **1.73 s** — the embedding is cached by the image hash, so it is encoded once per conversation |
+| answer quality | both lines of the picture were read correctly and the line count (3) was right |
+| VRAM | unchanged (3959 / 0 MiB before, during and after) — the reader runs on the CPU |
+
 ## Status (2026-12-05)
 
 - PR #7774 is **closed** (GitHub reports `merged: false`); the work was absorbed upstream by another route.
