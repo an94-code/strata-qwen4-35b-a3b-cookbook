@@ -77,10 +77,10 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 | ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s (steady) | runs | PCIe GiB/req |
 |---:|---|---:|---|---:|---:|---:|---:|---:|---:|
-| 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,447 | **118.3** | 6 | 0 |
-| 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,750 | **120.9** | 6 | 0 |
-| 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,752 | **121.9** | 6 | 0 |
-| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,699 | 118–141, **does not converge** | 6 | **5.3** |
+| 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,450–2,510 | **164.3 @128 tok** (3.4 %) | 6 + 6 | 0 |
+| 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,730–2,780 | **169.9 @128 tok** (0.7 %) | 6 + 6 | 0 |
+| 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,730–2,770 | **171.1 @128 tok** (2.5 %) | 6 + 6 | 0 |
+| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **210.9 @128 tok, 24 % spread — bimodal 180/220, anomalous** | 6 + 6 | **5.3** |
 | 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | **172.0 @128 tok** (8.9 % spread); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
 | 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 16.7–97.7, **does not converge** | 6 | **18.9** |
 | 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) | 1 | **32.2** |
@@ -92,7 +92,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 **Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 (with the THP variable) and 116.3 t/s. Treat a single-process steady number as ±~11 % until a tier is re-run several processes deep.
 
-**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (118.3) vs 262K (121.9) difference is inside that noise.
+**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (164.3) vs 262K (171.1) difference is inside that noise, and 524K's 210.9 is anomalous, not a win.
 
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
@@ -104,7 +104,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 🔴 **This is not a reason to stop at 262K.** The engine is built to use VRAM *and* host RAM together; moving experts from the host is its normal mode, not a defect. 262K is only the ceiling for "never leaves VRAM". **Usability has to be judged by behaviour** — steady decode across repeated runs, no errors — not by `experts_streamed = 0`. The 524K/1M "does not converge" rows above are a behavioural finding, not a residency one, and the PCIe bill is the first suspect.
 
-**Generation length changes the decode number.** Same tier, same process, only the generated length changes — 768K: **115.6 t/s over 8 tokens → 155.3 over 64 → 172.0 over 128** (spread 15.7 % → 9.1 % → 8.9 %). A short generation is dominated by the first-token/verify overhead, so the 8-token rows (32K–262K) are conservative and **not on the same ruler** as the 128-token rows. First-token latency is the prefill itself: **~7.5 s** for a 16K prompt at 768K, **~9.6–9.9 s** at 1M.
+**Generation length changes the decode number.** Same tier, same process, only the generated length changes — 768K: **115.6 t/s over 8 tokens → 155.3 over 64 → 172.0 over 128** (spread 15.7 % → 9.1 % → 8.9 %). A short generation is dominated by the first-token/verify overhead, so the table reports **128-token** decode for every tier that has it; the 1M int8 and 2M rows are still single 8-token runs (marked). First-token latency is the prefill itself for a 16K prompt: **~6.6 s** at 32K, **~5.9–6.2 s** at 131K/262K/524K, **~7.5 s** at 768K, **~9.6 s** at 1M.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB (0.1.73 runs); at 32K the first run drops ~21 % below steady.
 
