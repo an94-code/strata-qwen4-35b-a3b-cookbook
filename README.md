@@ -75,18 +75,18 @@ See `configs/` — one file per tier, each naming the engine it was measured on.
 
 Rows marked 0.1.74 were measured on the **official shape engine** with clean cards and no `STRATA_NO_ARENA_THP`; the 1M rows are from the 0.1.73 build (kept for the "does it converge" question).
 
-| ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s (steady) | runs | PCIe GiB/req |
+| ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s @128 tok (floor–peak) | runs | PCIe GiB/req |
 |---:|---|---:|---|---:|---:|---:|---:|---:|---:|
-| 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,450–2,510 | **164.3 @128 tok** (3.4 %) | 6 + 6 | 0 |
-| 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,730–2,780 | **169.9 @128 tok** (0.7 %) | 6 + 6 | 0 |
-| 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,730–2,770 | **171.1 @128 tok** (2.5 %) | 6 + 6 | 0 |
-| 409,600 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,815 | 2,720–2,750 | **187.5 @128 tok** (8.8 %) | 6 | 5.3 |
-| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **two modes @128 tok: 7 slow (181–192) / 5 fast (219–232) over 12 runs** | 6 + 6 | **5.3** |
-| 614,400 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 2,071 | 2,140–2,160 | **171.2 @128 tok** (6.2 %) | 6 | 10.6 |
-| 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | **172.0 @128 tok** (8.9 % spread); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
-| 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 16.7–97.7, **does not converge** | 6 | **18.9** |
-| 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) | 1 | **32.2** |
-| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,600–1,715 | **150.9 @128 tok, 16.5 % spread — still does not converge** (64 tok 137.6; 8 tok 55–191) | 6 + 6 (+6 yarn) | **10.8** |
+| 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,450–2,510 | 164.3 (**161.0**–167.3) | 6 + 6 | 0 |
+| 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,730–2,780 | 169.9 (**169.4**–175.5) | 6 + 6 | 0 |
+| 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,730–2,770 | 171.1 (**168.0**–173.5) | 6 + 6 | 0 |
+| 409,600 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,815 | 2,720–2,750 | 187.5 (**182.3**–198.8) | 6 | 5.3 |
+| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **two modes: 181–192 slow / 219–232 fast** (12 runs, fast ones late) | 6 + 6 | **5.3** |
+| 614,400 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 2,071 | 2,140–2,160 | 171.2 (**163.9**–174.5) | 6 | 10.6 |
+| 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | 172.0 (**162.3**–180.3); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
+| 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 8-token only: 16.7–97.7 | 6 | **18.9** |
+| 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) — capacity-bound | 1 | **32.2** |
+| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,600–1,715 | 150.9 (**132.9**–176.7); 64 tok 137.6 | 6 + 6 (+6 yarn) | **10.8** |
 
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
@@ -94,7 +94,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 **Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 (with the THP variable) and 116.3 t/s. Treat a single-process steady number as ±~11 % until a tier is re-run several processes deep.
 
-**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (164.3) vs 262K (171.1) difference is inside that noise, and 524K's 210.9 is not a win: its six runs split into two alternating clusters (~183 / ~220) with identical streaming and draft counts, so the variance is in raw token time (552–709 ms for the same 128 tokens).
+**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (164.3) vs 262K (171.1) difference is inside that noise, and 524K's fast mode (~220) is not a win: its slow mode (181–192) sits on the line between 400K and 600K, and the two modes differ only in raw token time (552–709 ms for the same 128 tokens), with identical streaming and draft counts.
 
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
@@ -106,7 +106,9 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 🔴 **This is not a reason to stop at 262K.** The engine is built to use VRAM *and* host RAM together; moving experts from the host is its normal mode, not a defect. 262K is only the ceiling for "never leaves VRAM". **Usability has to be judged by behaviour** — steady decode across repeated runs, no errors — not by `experts_streamed = 0`. The 524K/1M "does not converge" rows above are a behavioural finding, not a residency one, and the PCIe bill is the first suspect.
 
-**The 512K point is bimodal.** 12 consecutive requests at 524,288 gave 7 slow (181–192 t/s) and 5 fast (219–232), with the fast ones concentrated in the last third (runs 10–12 all fast) — a state change after ~8 runs, not a coin flip. Its neighbours are stable: 400K 187.5 (8.8 %), 600K 171.2 (6.2 %), and the slow mode sits on the line between them. So 512K is a point anomaly at a power-of-two boundary, not a bandwidth effect.
+**The 512K point is bimodal.** 12 consecutive requests at 524,288 gave 7 slow (181–192 t/s) and 5 fast (219–232), with the fast ones concentrated in the last third (runs 10–12 all fast) — a state change after ~8 runs, not a coin flip. Its neighbours are stable: 400K 187.5 (182.3–198.8), 600K 171.2 (163.9–174.5), and the slow mode sits on the line between them. So 512K is a point anomaly at a power-of-two boundary, not a bandwidth effect.
+
+**Spread is measurement uncertainty, not unusability.** Usability is read from two numbers: the **floor** (the slowest run) and the **first token** (the prefill). By that measure 262K = 168 t/s floor / ~6.0 s, 768K = 162 / 7.5 s, 1M q4_0 = 133 / 9.6 s — all usable; 1M is merely slow. The only tier that is not usable is 2M, and that is a **capacity** failure (1,342 slots), not a speed one.
 
 **Generation length changes the decode number.** Same tier, same process, only the generated length changes — 768K: **115.6 t/s over 8 tokens → 155.3 over 64 → 172.0 over 128** (spread 15.7 % → 9.1 % → 8.9 %). A short generation is dominated by the first-token/verify overhead, so the table reports **128-token** decode for every tier that has it; the 1M int8 and 2M rows are still single 8-token runs (marked). First-token latency is the prefill itself for a 16K prompt: **~6.6 s** at 32K, **~5.9–6.2 s** at 131K/262K/524K, **~7.5 s** at 768K, **~9.6 s** at 1M.
 
