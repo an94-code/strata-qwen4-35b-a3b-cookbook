@@ -5,7 +5,7 @@ Reproducible measurements for **Strata / Qwen4-35B-A3B** (GGUF architecture `qwe
 Companion to [`strata-dual-gpu-cookbook`](https://github.com/an94-code/strata-dual-gpu-cookbook) (Qwen3.8-Flash-Next, `flash_next`). Same method, different shape.
 
 > 🔴 **This is an observation set, not a recommended configuration.**
-> The engine build here comes from an **unmerged pull request** (#7774), two allocation flags were found not to reach the allocator, and three tiers were measured 6 times, two only 4 times. No "sweet spot" and no production recommendation is claimed. See [The three traps](#the-three-traps).
+> The engine build here comes from a **pull request** (#7774; closed, not merged — see [Status](#status-2026-12-05)), two allocation flags were found not to reach the allocator, and the tiers were measured **6 times (131K, 524K), 4 times (32K, 262K), 5 times (1M q4_0) and once (1M int8)**. No "sweet spot" and no production recommendation is claimed. See [The three traps](#the-three-traps).
 
 ## What was run
 
@@ -27,6 +27,12 @@ qwen4exp.block_count = 41, the kernels are compiled for 40
 ```
 
 Compiling for 41 is not a way out either: `geometry_checks` requires the layer count to be a multiple of `full_attention_interval`, and 41 % 4 ≠ 0. PR #7774 derives the trunk (`block_count - nextn_predict_layers`), ships `tools/qwen4_split_gguf.py` (splits the merged tensors **and** cuts the trunk), fixes the `qwen4` pre-tokenizer, and derives `qsa_pattn`'s `G` from the compiled geometry instead of pinning 12.
+
+## Status (2026-12-05)
+
+- PR #7774 is **closed** (GitHub reports `merged: false`); the work was absorbed upstream by another route.
+- The official feed served by the current release (`app 0.2.27`) lists a `q4_lite` **shape engine 0.1.74** (packages published under `v0.2.26`, fed as `sequence 145`, channel `stable`). Its Windows CUDA12 package lists `sm_60 sm_61 sm_70 sm_75 sm_80 sm_86 sm_89 sm_120` — i.e. both cards used here. The main engine in the same feed is still 0.1.73.
+- Everything measured here comes from **our own build** of head `ac85058` (`strata 0.1.73`), not from 0.1.74. Re-measuring on the official shape engine is the obvious next step; until then read the table as observations on 0.1.73.
 
 ## Build
 
@@ -63,14 +69,16 @@ See `configs/`. Two paths must be named explicitly:
 
 ## Measured (two-GPU, 16K prompt, `--spec 2`)
 
-| ctx | KV | split | experts resident | free VRAM 4080/2080Ti | prefill t/s | decode t/s (steady) |
-|---:|---|---:|---:|---|---:|---:|
-| 32,768 | fp16 | 13 | 10,240 | 2,751 / 5,608 MiB | 2,518 | 97.9 |
-| 131,072 | int8 | 13 | 10,240 | 0 / 5,022 | 2,857 | ~107 |
-| 262,144 | int8 | 13 | 10,240 | 0 / 3,954 | **2,865** | **104.5** |
-| 524,288 | int8 | 13 | 9,609 | 0 / 1,812 | 2,827 | ~100 |
-| 1,048,576 | int8 | 13 | 6,761 | 0 / 1,316 | 1,703 | 19 (single cold run) |
-| 1,048,576 | q4_0 | 12 | 9,609 | 0 / 1,760 | 1,620 | 43–79, **does not converge** |
+| ctx | KV | split | experts resident | free VRAM 4080/2080Ti | prefill t/s | decode t/s (steady) | runs |
+|---:|---|---:|---:|---|---:|---:|---:|
+| 32,768 | fp16 | 13 | 10,240 | 2,751 / 5,608 MiB | 2,518 | 97.9 | 4 |
+| 131,072 | int8 | 13 | 10,240 | 0 / 5,022 | 2,857 | ~107 | 6 |
+| 262,144 | int8 | 13 | 10,240 | 0 / 3,954 | **2,865** | **104.5** | 4 |
+| 524,288 | int8 | 13 | 9,609 | 0 / 1,812 | 2,827 | ~100 | 6 |
+| 1,048,576 | int8 | 13 | 6,761 | 0 / 1,316 | 1,703 | 19 (single cold run) | 1 |
+| 1,048,576 | q4_0 | 12 | 9,609 | 0 / 1,760 | 1,620 | 43–79, **does not converge** | 5 |
+
+`runs` = consecutive requests in one process. Where a tier has 4 runs, the steady value is the mean of the last 3 (the first is the cold run); the per-tier count is also in `data/measured.tsv`.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB.
 
