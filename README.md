@@ -34,6 +34,7 @@ Compiling for 41 is not a way out either: `geometry_checks` requires the layer c
 - The official feed served by the current release (`app 0.2.27`) lists a `q4_lite` **shape engine 0.1.74** (packages published under `v0.2.26`, fed as `sequence 145`, channel `stable`). Its Windows CUDA12 package lists `sm_60 sm_61 sm_70 sm_75 sm_80 sm_86 sm_89 sm_120` — i.e. both cards used here. The main engine in the same feed is still 0.1.73.
 - Everything measured here comes from **our own build** of head `ac85058` (`strata 0.1.73`), not from 0.1.74. Re-measuring on the official shape engine is the obvious next step; until then read the table as observations on 0.1.73.
 - **The trunk split is still required on 0.1.74.** Its pack tool refuses the raw shard: `this GGUF uses llama.cpp's merged tensors (attn_qkv_gate / ssm_beta_alpha / hc_*_down_inject); write the trunk view with terminal/tools/qwen4_split_gguf.py and pack that file`. The engine itself raised no geometry error for `block_count 41` — it is the toolchain that insists on the trunk view.
+- **First measurements on the official engine** (0.1.74, clean cards, `--layer-split 13`): 32K fp16 kept 10,240 expert slots and decoded 113.8 t/s (single run); 262K int8 kept 10,240 and six runs gave `93.4 → 123.9 / 122.8 / 122.8 / 122.5 / 120.3` (steady **121.9**, last-three 2.0 %) — about **17 % above** our 0.1.73 build at the same tier. Free VRAM at 262K was 1,999 MiB, consistent with a ~1.5 GiB display reserve plus our 512.
 
 ## Build
 
@@ -112,6 +113,7 @@ Two tiers moved from "unstable" to "warm-up" once the run count went from 3 to 6
 
 - **1M context, int8 KV:** starts, but experts fall to 6,761 and decode to 19 t/s.
 - **1M, `q4_0` KV:** starts with 9,609 experts, but decode never converges (43–79). Not usable; **not** declared dead — it is gated on `--kv-resident` being fixed and on the PR landing.
+  - Context caveat: the engine warns `--max-context 1048576 is past the model's trained context of 262144 and no rope scaling is active`. Adding `--rope-scaling yarn --rope-scale 4` does **not** fix it — 6 runs on the official 0.1.74 gave `103.6 / 51.9 / 55.9 / 127.8 / 55.2 / 55.6`, i.e. still non-monotonic. The instability is not just missing YaRN.
 - **`--ple-io ram`:** Windows error 1453; `mmap` works.
 
 ## Next shape
