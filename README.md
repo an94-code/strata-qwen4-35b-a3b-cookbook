@@ -80,7 +80,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,450–2,510 | **164.3 @128 tok** (3.4 %) | 6 + 6 | 0 |
 | 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,730–2,780 | **169.9 @128 tok** (0.7 %) | 6 + 6 | 0 |
 | 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,730–2,770 | **171.1 @128 tok** (2.5 %) | 6 + 6 | 0 |
-| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **210.9 @128 tok, 24 % spread — bimodal 180/220, anomalous** | 6 + 6 | **5.3** |
+| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **210.9 @128 tok, 24 % spread — two alternating clusters (~183 / ~220), not warm-up** | 6 + 6 | **5.3** |
 | 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | **172.0 @128 tok** (8.9 % spread); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
 | 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 16.7–97.7, **does not converge** | 6 | **18.9** |
 | 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) | 1 | **32.2** |
@@ -92,7 +92,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 **Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 (with the THP variable) and 116.3 t/s. Treat a single-process steady number as ±~11 % until a tier is re-run several processes deep.
 
-**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (164.3) vs 262K (171.1) difference is inside that noise, and 524K's 210.9 is anomalous, not a win.
+**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (164.3) vs 262K (171.1) difference is inside that noise, and 524K's 210.9 is not a win: its six runs split into two alternating clusters (~183 / ~220) with identical streaming and draft counts, so the variance is in raw token time (552–709 ms for the same 128 tokens).
 
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
