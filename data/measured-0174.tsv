@@ -1,7 +1,7 @@
 # Qwen4-35B-A3B / q4_lite — measured 2026-12-05 13:2x on the OFFICIAL shape engine (feed seq 145, strata-q4-lite 0.1.74, cuda13 build 4b13772d7b0a)
 # hardware: RTX 4080 Laptop 12GB (sm_89) + RTX 2080Ti 22GB (external, PCIe 2.4 GB/s), 32GB RAM
 # args: --layer-split 13 --prefill 4096 --spec 2 --vram-reserve-mib 512 --ple-io mmap --expert-cache auto
-# cards cleaned first: 4080 105 MiB / 2080Ti 0 MiB used; system free 24.0 GiB
+# baseline: voice services stopped, rest of the desktop open; dGPU used 35-105 MiB / 2080Ti 0 MiB; system free ~24.0-24.6 GiB
 # decode: same-process, 6 requests, 16K prompt, cold-vs-steady read on the shape (last 3 reported)
 # NOTE: no STRATA_NO_ARENA_THP in the environment (it costs ~9% and adds scatter; see README Status)
 # pcie_gib_per_request = experts_streamed x 1.625 MiB / 1024 (estimate). Measured: 524K does 0 disk reads in steady
