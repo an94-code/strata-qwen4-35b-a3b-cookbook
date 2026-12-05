@@ -118,7 +118,7 @@ See `configs/` — one file per tier, each naming the engine it was measured on.
 
 ## Measured (two-GPU, 16K prompt, `--spec 2`)
 
-All rows here were measured on the **official shape engine (0.1.74)** with clean cards and no `STRATA_NO_ARENA_THP`. The earlier 0.1.73 build's numbers are kept as `data/measured-0173-prhead.tsv` — history, not current.
+All rows here were measured on the **official shape engine (0.1.74)** with clean cards and no `STRATA_NO_ARENA_THP`. The earlier 0.1.73 build's numbers are kept as `data/measured-0173-prhead.tsv` — history, not current. All rows use `--layer-split 13`; that is only the right split near 262K — see [Layer split is per window](#layer-split-is-per-window-2026-12-05) before copying the split.
 
 | ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s @128 tok (floor–peak) | runs | PCIe GiB / 16K prompt |
 |---:|---|---:|---|---:|---:|---:|---:|---:|---:|
@@ -205,6 +205,24 @@ Same santi prefix, same three hand-inserted facts at 5 % / 50 % / 95 % (5162 / 8
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB (0.1.73 runs); at 32K the first run drops ~21 % below steady.
 
 Reference on the PR author's 2×V100-16GB: decode 101.7 t/s, 4K prefill 2,548, 16K prefill 4,083.
+
+## Layer split is per window (2026-12-05)
+
+Every row in the table above ran at `--layer-split 13`. A second sweep over the same engine and model shows that one split for all windows is the wrong shape: **the best split moves with the window**, and carrying a short-window split into long context is expensive — at 700K, IQ4_XS goes **58.7 → 85.7 t/s (s12 → s15, +46 %)**, and Q4_K_XL **58.7 → 79.7 (+36 %)**.
+
+Protocol: these were measured **single-turn** — one 16K-token prompt, 128 generated tokens, four requests in one process (first cold, the last three steady), no MTP. That is **not** the multi-turn, 128-step protocol behind `data/measured.tsv`; compare splits *inside* a window, not absolute t/s across the two.
+
+| window | IQ4_XS | Q4_K_XL | Q5_K_XL |
+|---|---|---|---|
+| 32K | **s14** 85.7 | s12 72.0 | — |
+| 262K | **s15** 87.3 | **s15** 79.7 | s13 67.7 |
+| 512K | **s15** 86.7 | s12 80.3 | s14 64.0 |
+| 700K | **s15** 85.7 | **s15** 79.7 (s12: 58.7, +36 %) | s15 61.3 |
+| 1M | s15 85.3 (4080 free 957 MiB) / **s13 78.7** (1,929 MiB) | — | — |
+
+What to ship: **32K s14; 262K–700K s15; 1M s13** when the primary card's headroom matters (1M s15 is 6.6 t/s faster but leaves **957 MiB** on the 4080), else s15.
+
+The per-window files are `configs/window-*.json`. The older `configs/*.json` are the one-split sweep (12-05) and are kept as history — including the 1M split 11/12 pair that is the evidence behind Trap 3.
 
 ## Method: four numbers, and one rule that changes them all
 

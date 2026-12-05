@@ -1,0 +1,39 @@
+{
+  "_case": "qwen4-35b-a3b / q4_lite / UD-IQ4_XS / trunk view",
+  "_verified_on": "2026-12-05, RTX 4080 Laptop 12GB + RTX 2080Ti 22GB (PCIe 2.4 GB/s measured), 32GB RAM; clean cards",
+  "_result": "READY; split 15; decode 85.3 t/s (single-turn, 4 requests, last three); free VRAM 957 MiB on the 4080 / 1,834 on the 2080Ti. Faster, but the primary card is nearly full.",
+  "_protocol": "single-turn, one 16K prompt, 128 generated tokens, 4 requests in one process (first cold, last three steady). NOT the multi-turn 128-step protocol behind data/measured.tsv - do not compare absolute t/s across the two.",
+  "_warning": "observation, not a recommendation - see README \"Layer split is per window\"",
+  "exe": "<ENGINE_DIR>/strata.exe",
+  "args": [
+    "--pack",
+    "<MODELS>/pack-trunk40",
+    "--native",
+    "<MODELS>/qwen4-35b-a3b-trunk40.gguf",
+    "--native-dense-gguf",
+    "<MODELS>/qwen4-35b-a3b-trunk40.gguf",
+    "--ple-gguf",
+    "<MODELS>/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+    "--ple-io",
+    "mmap",
+    "--expert-profile",
+    "<MODELS>/expert-profile.bin",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "4096",
+    "--max-context",
+    "1048576",
+    "--kv",
+    "q4_0",
+    "--spec",
+    "2",
+    "--vram-reserve-mib",
+    "512"
+  ],
+  "layer_split": "15",
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+  },
+  "_engine": "official q4_lite 0.1.74"
+}
