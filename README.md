@@ -112,6 +112,11 @@ Material: the Liu Cixin trilogy (epub → 1,408,284 UTF-8 chars, 1.8 chars/token
 
 **All three digits were retrieved at all three depths in every run** — no needle was lost. What differed: k8v4 returned the right values in the wrong order once and the right order once, so **its ordering is unstable**; int8 and q4_0 were right on their single run, but q4_0's answer degenerated into an English chain-of-thought after the three numbers. Every run also **invented provenance** (chapter, character, which book) — the numbers were real, the citations were not.
 
+**Verdict — number retrieval passes at 780K; provenance is not trustworthy.**
+
+- No tier lost a needle: all three digits came back at 5 % / 50 % / 95 % depth.
+- What breaks is ordering and output discipline: k8v4's order flipped between two runs, and q4_0's answer slid into an English chain-of-thought after the three numbers.
+- Every answer invented its citations (book, chapter, speakers). Report this as "values retrieved, sources hallucinated" — not as a retrieval pass with citations.
 Side observation: at 780K, int8 and k8v4 stream ~319k experts per request (16K: 3,348), while **q4_0 streams 0** — the KV type decides whether the experts stay resident at this depth.
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
