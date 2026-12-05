@@ -81,7 +81,8 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,750 | **120.9** | 6 |
 | 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,752 | **121.9** | 6 |
 | 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,699 | 118–141, **does not converge** | 6 |
-| 1,048,576 | int8 | 13 | 0.1.73 | 6,761 | 0 | 1,703 | 19 (single cold run) | 1 |
+| 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,152 | 101.8 (single run) | 1 |
+| 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 16.7–97.7, **does not converge** | 6 |
 | 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 | 2,415 | 1,670 | 47.7 single; with yarn 51.9–127.8 | 1 (+6 yarn) |
 
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
@@ -94,7 +95,9 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
-**Free VRAM is a startup snapshot and is not comparable across tiers.** 524K reports more free VRAM (2,399) than 262K (1,999) *despite* twice the KV — because at 524K the request path streamed **3,348** experts (`experts_streamed=3348` in the DONE line) while 32K/131K/262K streamed **0**. So "10,240 resident" at 524K is a startup statement; during a request a third of it goes back to disk. That is also the first candidate for why 524K jitters.
+**Free VRAM is a startup snapshot and is not comparable across tiers.** 524K reports more free VRAM (2,399) than 262K (1,999) *despite* twice the KV — because at 524K the request path streamed **3,348** experts (`experts_streamed=3348` in the DONE line) while 32K/131K/262K streamed **0**. So "10,240 resident" at 524K is a startup statement; during a request a third of it goes back to disk.
+
+**Where full residency ends.** Same command, only `--max-context` changes; `experts_streamed` in the DONE line: 32K/131K/262K **0** → 524K **3,348** → 768K **6,696** → 1M int8 **11,924**, and at 1M the cache itself drops to **8,955** slots. So the "all resident" claim holds up to 262K on this pair, degrades from 524K, and collapses at 1M. This is also the first suspect for the 524K/1M jitter.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB (0.1.73 runs); at 32K the first run drops ~21 % below steady.
 
