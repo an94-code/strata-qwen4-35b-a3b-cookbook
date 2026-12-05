@@ -36,7 +36,7 @@ Compiling for 41 is not a way out either: `geometry_checks` requires the layer c
 - **The trunk split is still required on 0.1.74.** Its pack tool refuses the raw shard: `this GGUF uses llama.cpp's merged tensors (attn_qkv_gate / ssm_beta_alpha / hc_*_down_inject); write the trunk view with terminal/tools/qwen4_split_gguf.py and pack that file`. The engine itself raised no geometry error for `block_count 41` — it is the toolchain that insists on the trunk view.
 - **Official-engine sweep** (0.1.74, clean cards, `--layer-split 13`, 16K prompt, 6 requests per tier): 32K **118.3** (prefill 2,447), 131K **120.9** (2,750), 262K **121.9** (2,752), 524K **118–141, does not converge** (2,699). All four kept 10,240 expert slots; free VRAM on the primary card was 2,741 / 2,477 / 1,999 / 2,399 MiB — i.e. the ~1.5 GiB display reserve plus our 512.
 - **Engine A/B, same command:** with identical args, prompt file and a clean card, our 0.1.73 build gives **118.1** at 262K (`86.2 / 106.7 / 119.1 / 118.1 / 118.2 / 117.9`, last-three 0.3 %) against the official **121.9** — i.e. **+3.2 %**, inside the ±11 % process spread. An earlier pairing looked like +17 %; that was confounded, see next point.
-- 🔴 **`STRATA_NO_ARENA_THP=1` was set in every batch file used for the table.** Running the same 262K command with it and without it: **107.9 (range 103–116, 11.3 %)** vs **118.1 (0.3 %)**. The variable costs ~9 % and adds the non-monotonic scatter. **The table below carries it**, so its decode values are probably ~9 % low and noisier than the engine can do.
+- 🔴 **`STRATA_NO_ARENA_THP=1` was set in every batch file used for the first table** — it costs ~9 % and adds the scatter. The old set (`data/measured.tsv`, 1M rows) carries it; the 0.1.74 rows do not. Full A/B: [The `STRATA_NO_ARENA_THP=1` trap](#the-strata_no_arena_thp1-trap-2026-12-05).
 
 ## Build
 
@@ -108,6 +108,21 @@ Every tier reports exactly four numbers: **free VRAM (each card)**, **free syste
 - **judge stability on ≥ 6 runs**, and read the *shape*: monotonic rise = warm-up (drop the first runs), non-monotonic = instability (no stretch of it is usable).
 
 Two tiers moved from "unstable" to "warm-up" once the run count went from 3 to 6 (131K: 84 → 113.9 → 107; 524K: 56.6 → 101.8 → 99.0). 1M with `q4_0` did the opposite: `52.2 → 71.2 → 74.9 → 54.1 → 43.4` — it rises and then falls, which is not a warm-up and is why 1M is reported as **not usable**, not as "slow".
+
+## The `STRATA_NO_ARENA_THP=1` trap (2026-12-05)
+
+Every batch file behind our **first** table carried `set STRATA_NO_ARENA_THP=1` — copied from an earlier experiment and never questioned. Same command, same prompt file, clean cards, 262K int8, six requests in one process:
+
+| env | decode, six runs | last three | spread |
+|---|---|---:|---:|
+| `STRATA_NO_ARENA_THP=1` | 84.1 / 115.7 / 106.5 / 104.8 / 103.4 / 115.6 | **107.9** | **11.3 %** |
+| unset | 86.2 / 106.7 / 119.1 / 118.1 / 118.2 / 117.9 | **118.1** | 0.3 % |
+
+So the variable costs **~9 %** and turns a flat tier into a scattered one. That is why the old 262K row reads 104.5–107.9 instead of ~118–122, and why it needed a "12 % between processes" excuse: part of that noise was this flag.
+
+Engine-side evidence: with the flag the log says `large pages refused … using 4 KB pages`; without it, `large pages are resident without a lock`. We did not isolate the mechanism past that.
+
+**Consequence:** `data/measured.tsv` (all rows) and the 1M rows are the flag-on set — treat them as ~9 % low and noisier. The 0.1.74 rows and `data/measured-0174.tsv` were measured with the flag **unset**, and every future run should leave it unset and record whether it was set.
 
 ## The three traps
 
