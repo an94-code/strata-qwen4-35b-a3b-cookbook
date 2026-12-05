@@ -82,11 +82,11 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,752 | **121.9** | 6 |
 | 524,288 | int8 | 13 | 0.1.74 | 10,240 | 2,399 | 2,699 | 118–141, **does not converge** | 6 |
 | 1,048,576 | int8 | 13 | 0.1.73 | 6,761 | 0 | 1,703 | 19 (single cold run) | 1 |
-| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 | 2,415 | 1,670 | 47.7 single; with yarn 51.9–127.8 | 1 |
+| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 | 2,415 | 1,670 | 47.7 single; with yarn 51.9–127.8 | 1 (+6 yarn) |
 
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
-⚠️ **The 1M rows and every number in `data/measured.tsv` were taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05).
+⚠️ **The 1M rows and every number in `data/measured.tsv` were taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it on our **0.1.73 build** raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05). (The flag was only measured on 0.1.73; 0.1.74 + flag was not run.)
 
 **Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 (with the THP variable) and 116.3 t/s. Treat a single-process steady number as ±~11 % until a tier is re-run several processes deep.
 
