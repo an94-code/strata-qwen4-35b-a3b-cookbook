@@ -118,6 +118,19 @@ Material: the Liu Cixin trilogy (epub → 1,408,284 UTF-8 chars, 1.8 chars/token
 - What breaks is ordering and output discipline: k8v4's order flipped between two runs, and q4_0's answer slid into an English chain-of-thought after the three numbers.
 - Every answer invented its citations (book, chapter, speakers). Report this as "values retrieved, sources hallucinated" — not as a retrieval pass with citations.
 Side observation: at 780K, int8 and k8v4 stream ~319k experts per request (16K: 3,348), while **q4_0 streams 0** — the KV type decides whether the experts stay resident at this depth.
+### 450K cross-model needle test (2026-12-05, same 450,000-token material)
+
+Same santi prefix, same three hand-inserted facts at 5 % / 50 % / 95 % (5162 / 8347 / 2905), same question, 128 generated tokens.
+
+| | engine | ctx | KV | answer | prefill | decode | streamed |
+|---|---|---|---:|---|---:|---:|---:|
+| A | Qwen4 official 0.1.74 | 524,288 | int8 | 5162、8347、2905 ✅ | **187.3 s** (2,403 t/s) | **70.9** | 92,070 |
+| B | 3.8FN production 0.1.62 | 458,752 | k8v4 | inside <think>: all three, correct, **truncated** at 128 tokens | **647.4 s** (695 t/s) | **27.3** | **1,181,753** |
+
+- **B needs its chat template.** The first attempt fed the raw stream + question and the model emitted <|im_end|> immediately (1 token, no answer). Wrapped in <|im_start|>user … <|im_end|> + <|im_start|>assistant, it answered — inside a <think> block, so 128 tokens were spent reasoning and the final line was cut at 5162、834.
+- Both models **found all three needles**; neither lost one.
+- Cost of the same 450K prompt: Qwen4 moves ~146 GiB over PCIe (92,070 x 1.625 MiB), 3.8FN moves ~1,485 GiB (1,181,753 x 1.317 MiB) — **~10x the transfer**, and its prefill is 3.5x longer. At this depth 3.8FN keeps only **540** expert slots.
+- As before, both answers invent their provenance.
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
 ⚠️ **The 1M rows and every number in `data/measured.tsv` were taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it on our **0.1.73 build** raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05). (The flag was only measured on 0.1.73; 0.1.74 + flag was not run.)
