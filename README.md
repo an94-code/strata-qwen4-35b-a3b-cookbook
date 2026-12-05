@@ -99,7 +99,9 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 **It is not disk traffic.** Measured on 524K with four consecutive requests: `Win32_Process.ReadTransferCount` stayed flat at 17,482 MiB (the startup load) and physical-disk reads between the first and last DONE totalled **13.4 MiB**. So the expert streaming is **page cache → VRAM over PCIe**: 3,348 × 1.625 MiB ≈ **5.3 GiB per request** (≈2.2 s at the 2.4 GB/s external link), not disk. The `PCIe GiB/req` column is that estimate; startup is ~12 GiB of disk read, once.
 
-**Where full residency ends.** Same command, only `--max-context` changes; `experts_streamed` in the DONE line: 32K/131K/262K **0** → 524K **3,348** (5.3 GiB PCIe) → 768K **6,696** (10.6 GiB) → 1M int8 **11,924** (18.9 GiB), and at 1M the cache itself drops to **8,955** slots. So "all resident" holds up to 262K on this pair, degrades from 524K, and collapses at 1M — and the PCIe bill grows with it, which is our first suspect for the 524K/1M jitter.
+**Where full residency ends — not where usability ends.** Same command, only `--max-context` changes; `experts_streamed` in the DONE line: 32K/131K/262K **0** → 524K **3,348** (5.3 GiB PCIe) → 768K **6,696** (10.6 GiB) → 1M int8 **11,924** (18.9 GiB), and at 1M the cache itself drops to **8,955** slots.
+
+🔴 **This is not a reason to stop at 262K.** The engine is built to use VRAM *and* host RAM together; moving experts from the host is its normal mode, not a defect. 262K is only the ceiling for "never leaves VRAM". **Usability has to be judged by behaviour** — steady decode across repeated runs, no errors — not by `experts_streamed = 0`. The 524K/1M "does not converge" rows above are a behavioural finding, not a residency one, and the PCIe bill is the first suspect.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB (0.1.73 runs); at 32K the first run drops ~21 % below steady.
 
