@@ -72,13 +72,15 @@ See `configs/`. Two paths must be named explicitly:
 | ctx | KV | split | experts resident | free VRAM 4080/2080Ti | prefill t/s | decode t/s (steady) | runs |
 |---:|---|---:|---:|---|---:|---:|---:|
 | 32,768 | fp16 | 13 | 10,240 | 2,751 / 5,608 MiB | 2,518 | 97.9 | 4 |
-| 131,072 | int8 | 13 | 10,240 | 0 / 5,022 | 2,857 | ~107 | 6 |
+| 131,072 | int8 | 13 | 10,240 | 0 / 5,022 | 2,857 / ≈2,500 (two rounds) | ~107 | 6 |
 | 262,144 | int8 | 13 | 10,240 | 0 / 3,954 | **2,865** | **104.5** | 4 |
 | 524,288 | int8 | 13 | 9,609 | 0 / 1,812 | 2,827 | ~100 | 6 |
 | 1,048,576 | int8 | 13 | 6,761 | 0 / 1,316 | 1,703 | 19 (single cold run) | 1 |
 | 1,048,576 | q4_0 | 12 | 9,609 | 0 / 1,760 | 1,620 | 43–79, **does not converge** | 5 |
 
 `runs` = consecutive requests in one process. Where a tier has 4 runs, the steady value is the mean of the last 3 (the first is the cold run); the per-tier count is also in `data/measured.tsv`.
+
+**Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB.
 
@@ -97,7 +99,7 @@ Two tiers moved from "unstable" to "warm-up" once the run count went from 3 to 6
 
 ## The three traps
 
-1. **`--vram-reserve-mib` and `--expert-cache` did not reach the allocator.** At 32K, `512` vs `1024` produce an identical 2,751 MiB free and an identical 10,240 slots; at 262K, `1024` vs `1536` and `--expert-cache 8192` likewise change nothing (`10,240` slots, `16,640 MiB` in the INFO line). The engine's own LOW warning recommends raising the reserve, and raising it does nothing. Whether this is a wiring bug or a precondition we missed is asked in the issue; the effect on this table is that *no tier's free VRAM was tuned by us*.
+1. **`--vram-reserve-mib` and `--expert-cache` did not reach the allocator.** At 32K, `512` vs `1024` produce an identical 2,751 MiB free and an identical 10,240 slots; at 262K, `1024` vs `1536` and `--expert-cache 8192` likewise change nothing (`10,240` slots, `16,640 MiB` in the INFO line). The engine's own LOW warning recommends raising the reserve, and raising it does nothing. Whether this is a wiring bug or a precondition we missed is written up in a **draft issue (not yet filed)**; the effect on this table is that *no tier's free VRAM was tuned by us*.
 2. **`--kv-resident` fails at load, with either KV type.** `--kv fp16 --kv-resident 20480` and `--kv int8 --kv-resident 20480` both abort with `cublasGemmEx` status 14. The failure follows `--kv-resident`, not the KV format — which is why 1M has no path that moves KV out of VRAM today, and `--ple-io ram` also fails earlier with Windows error 1453 (quota) on this 32 GB machine.
 3. **More resident experts can be slower.** At 1M with `q4_0` KV: `--layer-split 12` keeps 9,609 experts and decodes at 52–79 t/s; `--layer-split 11` keeps **10,093** experts and decodes at 38–63. Decode follows the slowest card, not the residency rate: every layer moved onto the 2080Ti is a layer the faster sm_89 card does not execute.
 
