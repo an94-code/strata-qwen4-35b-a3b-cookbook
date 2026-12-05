@@ -81,7 +81,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,730–2,780 | **169.9 @128 tok** (0.7 %) | 6 + 6 | 0 |
 | 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,730–2,770 | **171.1 @128 tok** (2.5 %) | 6 + 6 | 0 |
 | 409,600 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,815 | 2,720–2,750 | **187.5 @128 tok** (8.8 %) | 6 | 5.3 |
-| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **210.9 @128 tok, 24 % spread — two alternating clusters (~183 / ~220), not warm-up** | 6 + 6 | **5.3** |
+| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **two modes @128 tok: 7 slow (181–192) / 5 fast (219–232) over 12 runs** | 6 + 6 | **5.3** |
 | 614,400 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 2,071 | 2,140–2,160 | **171.2 @128 tok** (6.2 %) | 6 | 10.6 |
 | 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | **172.0 @128 tok** (8.9 % spread); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
 | 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 16.7–97.7, **does not converge** | 6 | **18.9** |
@@ -105,6 +105,8 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 **Where full residency ends — not where usability ends.** Same command, only `--max-context` changes; `experts_streamed` in the DONE line: 32K/131K/262K **0** → 524K **3,348** (5.3 GiB PCIe) → 768K **6,696** (10.6 GiB) → 1M int8 **11,924** (18.9 GiB), and at 1M the cache itself drops to **8,955** slots.
 
 🔴 **This is not a reason to stop at 262K.** The engine is built to use VRAM *and* host RAM together; moving experts from the host is its normal mode, not a defect. 262K is only the ceiling for "never leaves VRAM". **Usability has to be judged by behaviour** — steady decode across repeated runs, no errors — not by `experts_streamed = 0`. The 524K/1M "does not converge" rows above are a behavioural finding, not a residency one, and the PCIe bill is the first suspect.
+
+**The 512K point is bimodal.** 12 consecutive requests at 524,288 gave 7 slow (181–192 t/s) and 5 fast (219–232), with the fast ones concentrated in the last third (runs 10–12 all fast) — a state change after ~8 runs, not a coin flip. Its neighbours are stable: 400K 187.5 (8.8 %), 600K 171.2 (6.2 %), and the slow mode sits on the line between them. So 512K is a point anomaly at a power-of-two boundary, not a bandwidth effect.
 
 **Generation length changes the decode number.** Same tier, same process, only the generated length changes — 768K: **115.6 t/s over 8 tokens → 155.3 over 64 → 172.0 over 128** (spread 15.7 % → 9.1 % → 8.9 %). A short generation is dominated by the first-token/verify overhead, so the table reports **128-token** decode for every tier that has it; the 1M int8 and 2M rows are still single 8-token runs (marked). First-token latency is the prefill itself for a 16K prompt: **~6.6 s** at 32K, **~5.9–6.2 s** at 131K/262K/524K, **~7.5 s** at 768K, **~9.6 s** at 1M.
 
