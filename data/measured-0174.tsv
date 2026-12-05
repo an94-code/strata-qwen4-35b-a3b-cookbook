@@ -13,4 +13,5 @@ ctx_kv	kv	experts_resident	free_vram_4080_mib	prefill_tps_16k	decode_tps_steady	
 524288	int8	10240 (3348 streamed during requests)	2399	2699	n/a (118-141, non-monotonic)	6	5.3
 786432	int8	10240 (6696 streamed)	1445	2165	115.6 (15.7% spread, non-monotonic)	6	10.6
 1048576	int8	8955 (11924 streamed)	647	1800	16.7-97.7 (non-monotonic)	6	18.9
+2097152	int8	1342 (20296 streamed)	0	1014	49.5 (single cold)	1	32.2
 1048576	q4_0	10240 (6784 streamed)	2415	1650	55.3/56.2/190.9/128.7/70.2/56.3 (non-monotonic; yarn 51.9-127.8)	6 + 6 yarn	10.8

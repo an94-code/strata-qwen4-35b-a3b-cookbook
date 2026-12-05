@@ -83,6 +83,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,699 | 118–141, **does not converge** | 6 | **5.3** |
 | 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,140–2,190 | 115.6, **15.7 % spread — does not converge** | 6 | **10.6** |
 | 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 16.7–97.7, **does not converge** | 6 | **18.9** |
+| 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) | 1 | **32.2** |
 | 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,617–1,685 | 55.3 / 56.2 / 190.9 / 128.7 / 70.2 / 56.3 — **does not converge** (with yarn: 51.9–127.8) | 6 (+6 yarn) | **10.8** |
 
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
