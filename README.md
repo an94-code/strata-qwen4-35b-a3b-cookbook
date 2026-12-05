@@ -84,9 +84,9 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **floor 181.1**; two modes 181–192 / 219–232 (12 runs, fast ones at runs 10–12; transition point unconfirmed) | 6 + 6 | **5.3** |
 | 614,400 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 2,071 | 2,140–2,160 | 171.2 (**163.9**–174.5) | 6 | 10.6 |
 | 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | 172.0 (**162.3**–180.3); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
-| 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 8-token only: 16.7–97.7 | 6 | **18.9** |
+| 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 112.5 (single, 128 tok); 8-token set 16.7–97.7 | 6 | **18.9** |
 | 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) — capacity-bound | 1 | **32.2** |
-| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,600–1,715 | 150.9 (**132.9**–176.7); 64 tok 137.6 | 6 + 6 (+6 yarn) | **10.8** |
+| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,600–1,715 | 150.9 (**132.9**–176.7); single 128-tok 161.7 | 6 + 6 (+6 yarn) | **10.8** |
 
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
