@@ -81,10 +81,10 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,750 | **120.9** | 6 | 0 |
 | 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,752 | **121.9** | 6 | 0 |
 | 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,699 | 118–141, **does not converge** | 6 | **5.3** |
-| 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,140–2,190 | **155.3 @64 tok** (9.1 % spread); 8-token gave 115.6 / 15.7 % | 6 + 6 | **10.6** |
+| 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | **172.0 @128 tok** (8.9 % spread); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
 | 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 16.7–97.7, **does not converge** | 6 | **18.9** |
 | 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) | 1 | **32.2** |
-| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,617–1,685 | **137.6 @64 tok, 28.2 % spread — still does not converge** (8-token: 55–191; with yarn: 51.9–127.8) | 6 + 6 (+6 yarn) | **10.8** |
+| 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,600–1,715 | **150.9 @128 tok, 16.5 % spread — still does not converge** (64 tok 137.6; 8 tok 55–191) | 6 + 6 (+6 yarn) | **10.8** |
 
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
@@ -104,7 +104,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 🔴 **This is not a reason to stop at 262K.** The engine is built to use VRAM *and* host RAM together; moving experts from the host is its normal mode, not a defect. 262K is only the ceiling for "never leaves VRAM". **Usability has to be judged by behaviour** — steady decode across repeated runs, no errors — not by `experts_streamed = 0`. The 524K/1M "does not converge" rows above are a behavioural finding, not a residency one, and the PCIe bill is the first suspect.
 
-**8-token vs 64-token decode.** The 32K–262K rows report 8 generated tokens, the 768K/1M rows now also report 64. Same tier, same process: 768K measured **115.6 t/s over 8 tokens** but **155.3 t/s over 64** — a short generation is dominated by the first-token/verify overhead and understates the steady rate by ~25 %. The 8-token rows are therefore conservative and **not on the same ruler**; re-running the smaller tiers with 64 tokens is the next step.
+**Generation length changes the decode number.** Same tier, same process, only the generated length changes — 768K: **115.6 t/s over 8 tokens → 155.3 over 64 → 172.0 over 128** (spread 15.7 % → 9.1 % → 8.9 %). A short generation is dominated by the first-token/verify overhead, so the 8-token rows (32K–262K) are conservative and **not on the same ruler** as the 128-token rows. First-token latency is the prefill itself: **~7.5 s** for a 16K prompt at 768K, **~9.6–9.9 s** at 1M.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB (0.1.73 runs); at 32K the first run drops ~21 % below steady.
 
