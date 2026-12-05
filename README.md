@@ -80,6 +80,8 @@ See `configs/`. Two paths must be named explicitly:
 
 `runs` = consecutive requests in one process. Where a tier has 4 runs, the steady value is the mean of the last 3 (the first is the cold run); the per-tier count is also in `data/measured.tsv`.
 
+**Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 and 116.3 t/s (11 % apart). The table reports the lower set; treat a steady number as ±~11 % until a tier is re-run several processes deep.
+
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB.
@@ -90,7 +92,7 @@ Reference on the PR author's 2×V100-16GB: decode 101.7 t/s, 4K prefill 2,548, 1
 
 Every tier reports exactly four numbers: **free VRAM (each card)**, **free system RAM**, **prefill**, **decode**.
 
-**A first-token measurement is 37 % lower than the steady state.** Same tier, same process, same prompt: `84.3 → 119.7 → 113.8 → 116.3` t/s. A fresh process reproduces the low number every time. So:
+**A cold first run is 19–21 % below the steady value** at 32K / 131K / 262K, and **42 %** at 524K (our runs; the gap grows with expert streaming). Same tier, same process, same prompt — 262K: `85.0 → 105.3 → 105.1 → 103.2` t/s. A fresh process reproduces the low number every time. So:
 
 - a **cross-process single run** answers *"does it start"*, nothing else;
 - **judge stability on ≥ 6 runs**, and read the *shape*: monotonic rise = warm-up (drop the first runs), non-monotonic = instability (no stretch of it is usable).
