@@ -111,14 +111,16 @@ Two tiers moved from "unstable" to "warm-up" once the run count went from 3 to 6
 
 ## The `STRATA_NO_ARENA_THP=1` trap (2026-12-05)
 
-Every batch file behind our **first** table carried `set STRATA_NO_ARENA_THP=1` — copied from an earlier experiment and never questioned. Same command, same prompt file, clean cards, 262K int8, six requests in one process:
+Every batch file behind our **first** table carried `set STRATA_NO_ARENA_THP=1` — copied from an earlier experiment and never questioned. Same command, same prompt file, clean cards, 262K int8, six requests in one process; only the exe or the variable changes:
 
-| env | decode, six runs | last three | spread |
-|---|---|---:|---:|
-| `STRATA_NO_ARENA_THP=1` | 84.1 / 115.7 / 106.5 / 104.8 / 103.4 / 115.6 | **107.9** | **11.3 %** |
-| unset | 86.2 / 106.7 / 119.1 / 118.1 / 118.2 / 117.9 | **118.1** | 0.3 % |
+| engine | `STRATA_NO_ARENA_THP` | six runs (t/s) | last three | spread |
+|---|---|---:|---:|---:|
+| 0.1.73 (our build) | unset | 86.2 / 106.7 / 119.1 / 118.1 / 118.2 / 117.9 | **118.1** | 0.3 % |
+| 0.1.74 (official) | unset | 93.4 / 123.9 / 122.8 / 122.8 / 122.5 / 120.3 | **121.9** | 2.1 % |
+| 0.1.73 (our build) | `1` | 84.1 / 115.7 / 106.5 / 104.8 / 103.4 / 115.6 | **107.9** | **11.3 %** |
 
-So the variable costs **~9 %** and turns a flat tier into a scattered one. That is why the old 262K row reads 104.5–107.9 instead of ~118–122, and why it needed a "12 % between processes" excuse: part of that noise was this flag.
+- **Version is worth +3.2 %** (118.1 → 121.9), inside our ±11 % process spread — not a reason to switch on its own.
+- **The variable is worth −8.6 % against the same engine** (118.1 → 107.9) and ~11 % against the official one, and it makes a flat tier jitter three times as much. We only measured the flag on our own build; the mechanism was not traced past the huge-page difference.
 
 Engine-side evidence: with the flag the log says `large pages refused … using 4 KB pages`; without it, `large pages are resident without a lock`. We did not isolate the mechanism past that.
 
