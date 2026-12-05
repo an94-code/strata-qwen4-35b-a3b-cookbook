@@ -34,7 +34,9 @@ Compiling for 41 is not a way out either: `geometry_checks` requires the layer c
 - The official feed served by the current release (`app 0.2.27`) lists a `q4_lite` **shape engine 0.1.74** (packages published under `v0.2.26`, fed as `sequence 145`, channel `stable`). Its Windows CUDA12 package lists `sm_60 sm_61 sm_70 sm_75 sm_80 sm_86 sm_89 sm_120` — i.e. both cards used here. The main engine in the same feed is still 0.1.73.
 - Everything measured here comes from **our own build** of head `ac85058` (`strata 0.1.73`), not from 0.1.74. Re-measuring on the official shape engine is the obvious next step; until then read the table as observations on 0.1.73.
 - **The trunk split is still required on 0.1.74.** Its pack tool refuses the raw shard: `this GGUF uses llama.cpp's merged tensors (attn_qkv_gate / ssm_beta_alpha / hc_*_down_inject); write the trunk view with terminal/tools/qwen4_split_gguf.py and pack that file`. The engine itself raised no geometry error for `block_count 41` — it is the toolchain that insists on the trunk view.
-- **First measurements on the official engine** (0.1.74, clean cards, `--layer-split 13`): 32K fp16 kept 10,240 expert slots and decoded 113.8 t/s (single run); 262K int8 kept 10,240 and six runs gave `93.4 → 123.9 / 122.8 / 122.8 / 122.5 / 120.3` (steady **121.9**, last-three 2.0 %) — about **17 % above** our 0.1.73 build at the same tier. Free VRAM at 262K was 1,999 MiB, consistent with a ~1.5 GiB display reserve plus our 512.
+- **First measurements on the official engine** (0.1.74, clean cards, `--layer-split 13`): 32K fp16 kept 10,240 expert slots and decoded 113.8 t/s (single run); 262K int8 kept 10,240 and six runs gave `93.4 → 123.9 / 122.8 / 122.8 / 122.5 / 120.3` (steady **121.9**, last-three 2.0 %). Free VRAM at 262K was 1,999 MiB, consistent with a ~1.5 GiB display reserve plus our 512.
+- **Engine A/B, same command:** with identical args, prompt file and a clean card, our 0.1.73 build gives **118.1** at 262K (`86.2 / 106.7 / 119.1 / 118.1 / 118.2 / 117.9`, last-three 0.3 %) against the official **121.9** — i.e. **+3.2 %**, inside the ±11 % process spread. An earlier pairing looked like +17 %; that was confounded, see next point.
+- 🔴 **`STRATA_NO_ARENA_THP=1` was set in every batch file used for the table.** Running the same 262K command with it and without it: **107.9 (range 103–116, 11.3 %)** vs **118.1 (0.3 %)**. The variable costs ~9 % and adds the non-monotonic scatter. **The table below carries it**, so its decode values are probably ~9 % low and noisier than the engine can do.
 
 ## Build
 
@@ -81,6 +83,8 @@ See `configs/`. Two paths must be named explicitly:
 | 1,048,576 | q4_0 | 12 | 9,609 | 0 / 1,760 | 1,620 | 43–79, **does not converge** | 5 |
 
 `runs` = consecutive requests in one process. Where a tier has 4 runs, the steady value is the mean of the last 3 (the first is the cold run); the per-tier count is also in `data/measured.tsv`.
+
+⚠️ All table values were taken with `STRATA_NO_ARENA_THP=1` in the environment. Dropping it raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05).
 
 **Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 and 116.3 t/s (11 % apart). The table reports the lower set; treat a steady number as ±~11 % until a tier is re-run several processes deep.
 
