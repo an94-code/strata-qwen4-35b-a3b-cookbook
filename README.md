@@ -82,6 +82,8 @@ See `configs/`. Two paths must be named explicitly:
 
 **Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 and 116.3 t/s (11 % apart). The table reports the lower set; treat a steady number as ±~11 % until a tier is re-run several processes deep.
 
+**No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (97.9) vs 131K (107) difference is inside that noise.
+
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB.
