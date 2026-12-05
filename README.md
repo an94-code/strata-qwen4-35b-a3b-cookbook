@@ -11,7 +11,7 @@ Companion to [`strata-dual-gpu-cookbook`](https://github.com/an94-code/strata-du
 
 | | |
 |---|---|
-| Engine | official shape engine **`strata-q4-lite 0.1.74`** (feed `sequence 145`, cuda13 build `4b13772d7b0a`) for the 0.1.74 rows; **`strata 0.1.73`**, built from PR #7774 head `ac85058cad203cbd5aa2ea726fe2156a162eb0ef`, for the 1M rows and `data/measured.tsv` (`-DSTRATA_GEOMETRY=q4_lite`, CUDA 13.0.48, MSVC 19.44) |
+| Engine | official shape engine **`strata-q4-lite 0.1.74`** (feed `sequence 145`, cuda13 build `4b13772d7b0a`) for the 0.1.74 rows; **`strata 0.1.73`**, built from PR #7774 head `ac85058cad203cbd5aa2ea726fe2156a162eb0ef`, for `data/measured-0173-prhead.tsv` (`-DSTRATA_GEOMETRY=q4_lite`, CUDA 13.0.48, MSVC 19.44) |
 | Model | Unsloth `Qwen4-35B-A3B-GGUF` **UD-IQ4_XS**, shard 1 `20,516,282,464 B` (`sha256 513d029c…3120c`), shard 2 `11,520,258,240 B` (`sha256 419b9385…b4b4`) |
 | Trunk view | `qwen4_split_gguf.py` → **18.55 GiB**, **1,021 tensors**, `block_count 40`, in-file MTP block and `per_layer_token_embd.weight` dropped |
 | Pack | `iq_pack.py --compat-bf16` → **782 MB**, 10 files (`dense.bin` 772 MB, 901 tensors in the index, 252 native) |
@@ -28,15 +28,34 @@ qwen4exp.block_count = 41, the kernels are compiled for 40
 
 Compiling for 41 is not a way out either: `geometry_checks` requires the layer count to be a multiple of `full_attention_interval`, and 41 % 4 ≠ 0. PR #7774 derives the trunk (`block_count - nextn_predict_layers`), ships `tools/qwen4_split_gguf.py` (splits the merged tensors **and** cuts the trunk), fixes the `qwen4` pre-tokenizer, and derives `qsa_pattn`'s `G` from the compiled geometry instead of pinning 12.
 
+## Prompt cache in `serve` (2026-12-05)
+
+The engine already ships the cache: `--prompt-cache 6` conversation checkpoints (~118 MB of RAM each, `--prompt-cache-every 16384`), plus a parked-conversation cache (4 slots, up to 8 GiB). Measured on a **202,705-token** prefix (same material, one process, clean cards):
+
+| request | setting | reused tokens | prefill |
+|---|---|---:|---:|
+| cold | default 6 | 0 | 202,705 tok / 113.8 s |
+| same conversation, one more question (tail change) | default 6 | **196,608** | 6,098 tok / 4.9 s (wall 5.2 s) |
+| head changed (one line added at the top) | default 6 | **0** | 202,716 / 115.3 s |
+| head changed | `--prompt-cache-spread` | **0** | 202,716 / 115.9 s |
+| mid changed (one line inserted at 50 %) | `--prompt-cache-spread` | **0** | 202,718 / 116.1 s |
+
+🔴 **Pit four — any non-tail edit is a full loss, not a slowdown.** The checkpoint match is a whole-prefix hash, not a partial one: change one character at the head, or insert anything mid-prefix (history edit, compaction, one different system line), and `cache_n` drops to 0 — at 200K that is **5.5 s → 116 s**. Only a plain tail append reuses (97 %). Plan for the re-prefill: keep long sessions append-only, or accept the full cost after any edit.
+
+Two negative results, so nobody spends the time again:
+
+- `--prompt-cache 40` changes nothing (4.94 → 4.98 s on the tail case, `cache_n` identical at 196,608) and costs ~4.7 GiB of RAM: MemAvailable minimum 1.01 → **0.57 GiB**. Default 6 is enough.
+- `--prompt-cache-spread` changes nothing on head **or** mid edits (`cache_n=0` in both). It only moves where checkpoints are stored; it does not change what matches. Not worth a flag.
+
 ## Status (2026-12-05)
 
 - PR #7774 is **closed** (GitHub reports `merged: false`); the work was absorbed upstream by another route.
 - The official feed served by the current release (`app 0.2.27`) lists a `q4_lite` **shape engine 0.1.74** (packages published under `v0.2.26`, fed as `sequence 145`, channel `stable`). Its Windows CUDA12 package lists `sm_60 sm_61 sm_70 sm_75 sm_80 sm_86 sm_89 sm_120` — i.e. both cards used here. The main engine in the same feed is still 0.1.73.
-- The **1M rows and `data/measured.tsv`** come from **our own build** of head `ac85058` (`strata 0.1.73`); the other rows are from the official 0.1.74 shape engine (see below).
+- **`data/measured-0173-prhead.tsv`** comes from **our own build** of head `ac85058` (`strata 0.1.73`); every row of the table in this README is from the official 0.1.74 shape engine (see below).
 - **The trunk split is still required on 0.1.74.** Its pack tool refuses the raw shard: `this GGUF uses llama.cpp's merged tensors (attn_qkv_gate / ssm_beta_alpha / hc_*_down_inject); write the trunk view with terminal/tools/qwen4_split_gguf.py and pack that file`. The engine itself raised no geometry error for `block_count 41` — it is the toolchain that insists on the trunk view.
 - **Official-engine sweep** (0.1.74, clean cards, `--layer-split 13`, 16K prompt, 6 requests per tier): 32K **118.3** (prefill 2,447), 131K **120.9** (2,750), 262K **121.9** (2,752), 524K **118–141, does not converge** (2,699). All four kept 10,240 expert slots; free VRAM on the primary card was 2,741 / 2,477 / 1,999 / 2,399 MiB — i.e. the ~1.5 GiB display reserve plus our 512.
 - **Engine A/B, same command:** with identical args, prompt file and a clean card, our 0.1.73 build gives **118.1** at 262K (`86.2 / 106.7 / 119.1 / 118.1 / 118.2 / 117.9`, last-three 0.3 %) against the official **121.9** — i.e. **+3.2 %**, inside the ±11 % process spread. An earlier pairing looked like +17 %; that was confounded, see next point.
-- 🔴 **`STRATA_NO_ARENA_THP=1` was set in every batch file used for the first table** — it costs ~9 % and adds the scatter. The old set (`data/measured.tsv`, 1M rows) carries it; the 0.1.74 rows do not. Full A/B: [The `STRATA_NO_ARENA_THP=1` trap](#the-strata_no_arena_thp1-trap-2026-12-05).
+- 🔴 **`STRATA_NO_ARENA_THP=1` was set in every batch file used for the first table** — it costs ~9 % and adds the scatter. The old set (`data/measured-0173-prhead.tsv`) carries it; the 0.1.74 rows do not. Full A/B: [The `STRATA_NO_ARENA_THP=1` trap](#the-strata_no_arena_thp1-trap-2026-12-05).
 
 ## Build
 
@@ -73,7 +92,7 @@ See `configs/` — one file per tier, each naming the engine it was measured on.
 
 ## Measured (two-GPU, 16K prompt, `--spec 2`)
 
-Rows marked 0.1.74 were measured on the **official shape engine** with clean cards and no `STRATA_NO_ARENA_THP`; the 1M rows are from the 0.1.73 build (kept for the "does it converge" question).
+All rows here were measured on the **official shape engine (0.1.74)** with clean cards and no `STRATA_NO_ARENA_THP`. The earlier 0.1.73 build's numbers are kept as `data/measured-0173-prhead.tsv` — history, not current.
 
 | ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s @128 tok (floor–peak) | runs | PCIe GiB / 16K prompt |
 |---:|---|---:|---|---:|---:|---:|---:|---:|---:|
@@ -131,11 +150,11 @@ Same santi prefix, same three hand-inserted facts at 5 % / 50 % / 95 % (5162 / 8
 - Both models **found all three needles**; neither lost one.
 - Cost of the same 450K prompt: Qwen4 moves ~146 GiB over PCIe (92,070 x 1.625 MiB), 3.8FN moves ~1,485 GiB (1,181,753 x 1.317 MiB) — **~10x the transfer**, and its prefill is 3.5x longer. At this depth 3.8FN keeps only **540** expert slots.
 - As before, both answers invent their provenance.
-`runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
+`runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured.tsv` (current, official engine) and `data/measured-0173-prhead.tsv` (0.1.73, kept as the earlier set).
 
-⚠️ **The 1M rows and every number in `data/measured.tsv` were taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it on our **0.1.73 build** raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05). (The flag was only measured on 0.1.73; 0.1.74 + flag was not run.)
+⚠️ **Every number in `data/measured-0173-prhead.tsv` (and the earlier 0.1.73 batches) was taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it on our **0.1.73 build** raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05). (The flag was only measured on 0.1.73; 0.1.74 + flag was not run.)
 
-**Cross-process spread:** 262K was run twice with byte-identical args and prompt — steady 104.5 (with the THP variable) and 116.3 t/s. Treat a single-process steady number as ±~11 % until a tier is re-run several processes deep.
+**Cross-process spread:** on our 0.1.73 build, 262K was run twice with byte-identical args and prompt — steady 104.5 (with the THP variable) and 116.3 t/s. Treat a single-process steady number as ±~11 % until a tier is re-run several processes deep.
 
 **No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (164.3) vs 262K (171.1) difference is inside that noise, and 524K's fast mode (~220) is not a win: its slow mode (181–192) sits on the line between 400K and 600K, and the two modes differ only in raw token time (552–709 ms for the same 128 tokens), with identical streaming and draft counts.
 
@@ -143,7 +162,7 @@ Same santi prefix, same three hand-inserted facts at 5 % / 50 % / 95 % (5162 / 8
 
 **Free VRAM is a startup snapshot and is not comparable across tiers.** 524K reports more free VRAM (2,399) than 262K (1,999) *despite* twice the KV — because at 524K the request path streamed **3,348** experts (`experts_streamed=3348` in the DONE line) while 32K/131K/262K streamed **0**. So "10,240 resident" at 524K is a startup statement; during a request a third of it goes back to host memory and returns over PCIe.
 
-xperts_streamed accumulates **per chunk**, not as a distinct set: 16K = 4 chunks x ~837 = 3,348; 450K = ~110 chunks x 837 = 92,070; 780K = ~190 chunks x ~1,680 = 319k (more evictions per chunk at that depth). So the PCIe bill scales with prompt length, not with the ctx setting: ~5.3 GiB for 16K, **~146 GiB for 450K**, **~506 GiB for 780K** (at 1.625 MiB per slot-load). At 2.4 GB/s that is ~61 s and ~211 s of pure PCIe transfer respectively — a large part of the long-prompt prefill time.
+**Experts_streamed** accumulates **per chunk**, not as a distinct set: 16K = 4 chunks x ~837 = 3,348; 450K = ~110 chunks x 837 = 92,070; 780K = ~190 chunks x ~1,680 = 319k (more evictions per chunk at that depth). So the PCIe bill scales with prompt length, not with the ctx setting: ~5.3 GiB for 16K, **~146 GiB for 450K**, **~506 GiB for 780K** (at 1.625 MiB per slot-load). At 2.4 GB/s that is ~61 s and ~211 s of pure PCIe transfer respectively — a large part of the long-prompt prefill time.
 
 **It is not disk traffic.** Measured on 524K with four consecutive requests: `Win32_Process.ReadTransferCount` stayed flat at 17,482 MiB (the startup load) and physical-disk reads between the first and last DONE totalled **13.4 MiB**. So the expert streaming is **page cache → VRAM over PCIe**: 3,348 × 1.625 MiB ≈ **5.3 GiB per request** (≈2.2 s at the 2.4 GB/s external link), not disk. The `PCIe GiB/req` column is that estimate; startup is ~12 GiB of disk read, once.
 
@@ -187,7 +206,7 @@ Every batch file behind our **first** table carried `set STRATA_NO_ARENA_THP=1` 
 
 Engine-side evidence: with the flag the log says `large pages refused … using 4 KB pages`; without it, `large pages are resident without a lock`. We did not isolate the mechanism past that.
 
-**Consequence:** `data/measured.tsv` (all rows) and the 1M rows are the flag-on set — treat them as ~9 % low and noisier. The 0.1.74 rows and `data/measured-0174.tsv` were measured with the flag **unset**, and every future run should leave it unset and record whether it was set.
+**Consequence:** every number in `data/measured-0173-prhead.tsv` (and the earlier 0.1.73 batches) is flag-on — treat those as ~9 % low and noisier. `data/measured.tsv` and every table in this README were measured with the flag **unset**; every future run should leave it unset and record whether it was set.
 
 The `configs/*.json` files also carried `"STRATA_NO_ARENA_THP": "1"` in their `env` block; that line has been **removed** — shipping it would have taught readers to set the costly flag. `configs/` now has one file per tier, each naming its engine.
 

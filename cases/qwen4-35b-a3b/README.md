@@ -43,7 +43,7 @@ Everything above matches the published model card field by field, which is the f
 
 ## Measured
 
-See `../../data/measured.tsv`. Headline: at 262K / `int8`, 10,240/10,240 experts resident, 16K prefill **2,865 t/s**, decode **104.5 t/s** steady, READY 21 s, working set 18.7 GiB.
+See `../../data/measured.tsv` (official 0.1.74, 128-token runs). Headline: at 262K / `int8`, 10,240/10,240 experts resident, 16K prefill **2,730–2,770 t/s**, decode **171.1 t/s** steady (**168.0** floor), READY 21 s, working set 18.7 GiB.
 
 Reference point: the PR author's 2×V100-16GB decode 101.7 t/s, 4K prefill 2,548, 16K prefill 4,083 with `--kv fp16`. Decode is comparable here; prefill is 16–29 % lower, which fits a 12 GB sm_89 card plus an older external card on a measured 2.4 GB/s link.
 
