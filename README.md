@@ -66,7 +66,7 @@ Checks that catch a wrong splitter (predicted before running, then confirmed):
 
 ## Run
 
-See `configs/`. Two paths must be named explicitly:
+See `configs/` — one file per tier, each naming the engine it was measured on. **No `STRATA_NO_ARENA_THP`** in any of them (see [the trap](#the-strata_no_arena_thp1-trap-2026-12-05)). Two paths must be named explicitly:
 
 - `--native-dense-gguf` **must** be the trunk view. With only `--native`, the engine adds the `--ple-gguf` file to the dense list as well and refuses every tensor it holds twice.
 - `--ple-gguf` **must** be the original **shard 2** (the file that holds `per_layer_token_embd.weight`). Point it at shard 1 and the table is not found; the file is then treated as another dense shard and you get `duplicate split shard number`.
@@ -123,6 +123,8 @@ So the variable costs **~9 %** and turns a flat tier into a scattered one. That 
 Engine-side evidence: with the flag the log says `large pages refused … using 4 KB pages`; without it, `large pages are resident without a lock`. We did not isolate the mechanism past that.
 
 **Consequence:** `data/measured.tsv` (all rows) and the 1M rows are the flag-on set — treat them as ~9 % low and noisier. The 0.1.74 rows and `data/measured-0174.tsv` were measured with the flag **unset**, and every future run should leave it unset and record whether it was set.
+
+The `configs/*.json` files also carried `"STRATA_NO_ARENA_THP": "1"` in their `env` block; that line has been **removed** — shipping it would have taught readers to set the costly flag. `configs/` now has one file per tier, each naming its engine.
 
 ## The three traps
 

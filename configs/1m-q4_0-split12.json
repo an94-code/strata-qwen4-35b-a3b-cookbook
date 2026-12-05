@@ -1,7 +1,7 @@
 {
   "_case": "qwen4-35b-a3b / q4_lite / UD-IQ4_XS / trunk view",
-  "_verified_on": "2026-12-05, RTX 4080 Laptop 12GB + RTX 2080Ti 22GB (PCIe 2.4 GB/s measured), 32GB RAM",
-  "_result": "READY; experts 9,609; prefill 1,620; decode 52-79 over 6 runs - does not converge. Not usable, not declared dead.",
+  "_verified_on": "2026-12-05, RTX 4080 Laptop 12GB + RTX 2080Ti 22GB (PCIe 2.4 GB/s measured), 32GB RAM; clean cards for the 0.1.74 rows",
+  "_result": "READY; experts 9,609; prefill 1,620; decode 52-79 over 6 runs - does not converge (and does not converge with yarn either). Not usable, not declared dead.",
   "_warning": "observation, not a recommendation - see README",
   "exe": "<ENGINE_DIR>/strata.exe",
   "args": [
@@ -32,7 +32,7 @@
   ],
   "layer_split": "12",
   "env": {
-    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
-    "STRATA_NO_ARENA_THP": "1"
-  }
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+  },
+  "_engine": "our build of PR #7774 (strata 0.1.73)"
 }

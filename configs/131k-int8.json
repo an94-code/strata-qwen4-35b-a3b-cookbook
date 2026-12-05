@@ -1,0 +1,38 @@
+{
+  "_case": "qwen4-35b-a3b / q4_lite / UD-IQ4_XS / trunk view",
+  "_verified_on": "2026-12-05, RTX 4080 Laptop 12GB + RTX 2080Ti 22GB (PCIe 2.4 GB/s measured), 32GB RAM; clean cards",
+  "_result": "READY; experts 10,240; prefill 2,750 t/s; decode 120.9 t/s steady (6 runs, last three); free VRAM 2,477 MiB on the 4080.",
+  "_warning": "observation, not a recommendation - see README",
+  "exe": "<ENGINE_DIR>/strata.exe",
+  "args": [
+    "--pack",
+    "<MODELS>/pack-trunk40",
+    "--native",
+    "<MODELS>/qwen4-35b-a3b-trunk40.gguf",
+    "--native-dense-gguf",
+    "<MODELS>/qwen4-35b-a3b-trunk40.gguf",
+    "--ple-gguf",
+    "<MODELS>/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+    "--ple-io",
+    "mmap",
+    "--expert-profile",
+    "<MODELS>/expert-profile.bin",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "4096",
+    "--max-context",
+    "131072",
+    "--kv",
+    "int8",
+    "--spec",
+    "2",
+    "--vram-reserve-mib",
+    "512"
+  ],
+  "layer_split": "13",
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
+  },
+  "_engine": "official q4_lite 0.1.74"
+}
