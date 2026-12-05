@@ -235,6 +235,17 @@ Every tier reports exactly four numbers: **free VRAM (each card)**, **free syste
 
 Two tiers moved from "unstable" to "warm-up" once the run count went from 3 to 6 (131K: 84 → 113.9 → 107; 524K: 56.6 → 101.8 → 99.0). 1M with `q4_0` did the opposite: `52.2 → 71.2 → 74.9 → 54.1 → 43.4` — it rises and then falls, which is not a warm-up and is why 1M is reported as **not usable**, not as "slow".
 
+### Four-shot floor vs six-shot steady (2026-12-05)
+
+The four-request protocol (first cold, last three steady) is good for comparability with the tables above, but it measures the **startup transient** as much as the steady state. Same engine, model and 700K window; only `--prefill` changes; six requests in one process, twice in each order (ABBA):
+
+| chunk | r1 | r2 | r3 | r4 | r5 | r6 | four-shot floor (min r2–r4) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4096 | 73.5 | 83.5 | 89 | 90 | 87 | 88.5 | **83.5** |
+| 8192 (`auto` picks this) | 94.5 | 96 | 93.5 | 92.5 | 90.5 | 88 | **92.5** |
+
+Read with four shots, 8192 looks ~9 t/s (11 %) faster. Read with six, both settle at **~88–89**; the gap is the first three replies. Cold prefill was unchanged (1,837–1,991 t/s at both chunk sizes). So this lever buys a **startup transient**, not steady decode — and a four-shot floor alone should not decide a recommendation. When a four-shot gap is small enough to matter, run six and state which protocol the number comes from.
+
 ## The `STRATA_NO_ARENA_THP=1` trap (2026-12-05)
 
 Every batch file behind our **first** table carried `set STRATA_NO_ARENA_THP=1` — copied from an earlier experiment and never questioned. Same command, same prompt file, clean cards, 262K int8, six requests in one process; only the exe or the variable changes:
