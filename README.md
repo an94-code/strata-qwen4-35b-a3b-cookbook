@@ -33,6 +33,7 @@ Compiling for 41 is not a way out either: `geometry_checks` requires the layer c
 - PR #7774 is **closed** (GitHub reports `merged: false`); the work was absorbed upstream by another route.
 - The official feed served by the current release (`app 0.2.27`) lists a `q4_lite` **shape engine 0.1.74** (packages published under `v0.2.26`, fed as `sequence 145`, channel `stable`). Its Windows CUDA12 package lists `sm_60 sm_61 sm_70 sm_75 sm_80 sm_86 sm_89 sm_120` — i.e. both cards used here. The main engine in the same feed is still 0.1.73.
 - Everything measured here comes from **our own build** of head `ac85058` (`strata 0.1.73`), not from 0.1.74. Re-measuring on the official shape engine is the obvious next step; until then read the table as observations on 0.1.73.
+- **The trunk split is still required on 0.1.74.** Its pack tool refuses the raw shard: `this GGUF uses llama.cpp's merged tensors (attn_qkv_gate / ssm_beta_alpha / hc_*_down_inject); write the trunk view with terminal/tools/qwen4_split_gguf.py and pack that file`. The engine itself raised no geometry error for `block_count 41` — it is the toolchain that insists on the trunk view.
 
 ## Build
 
