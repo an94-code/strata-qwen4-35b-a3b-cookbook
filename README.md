@@ -80,7 +80,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,447 | **118.3** | 6 |
 | 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,750 | **120.9** | 6 |
 | 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,752 | **121.9** | 6 |
-| 524,288 | int8 | 13 | 0.1.74 | 10,240 | 2,399 | 2,699 | 118–141, **does not converge** | 6 |
+| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,699 | 118–141, **does not converge** | 6 |
 | 1,048,576 | int8 | 13 | 0.1.73 | 6,761 | 0 | 1,703 | 19 (single cold run) | 1 |
 | 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 | 2,415 | 1,670 | 47.7 single; with yarn 51.9–127.8 | 1 (+6 yarn) |
 
@@ -93,6 +93,8 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 **No ranking between tiers.** Each tier was measured in its own process and the process-to-process spread is ±11 %, so decode t/s must not be read as "tier A is faster than tier B" — the 32K (118.3) vs 262K (121.9) difference is inside that noise.
 
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
+
+**Free VRAM is a startup snapshot and is not comparable across tiers.** 524K reports more free VRAM (2,399) than 262K (1,999) *despite* twice the KV — because at 524K the request path streamed **3,348** experts (`experts_streamed=3348` in the DONE line) while 32K/131K/262K streamed **0**. So "10,240 resident" at 524K is a startup statement; during a request a third of it goes back to disk. That is also the first candidate for why 524K jitters.
 
 READY ≈ 21 s. Process working set **18.6–18.8 GiB**, system free **4.1–4.5 GiB** of 32 GB (0.1.73 runs); at 32K the first run drops ~21 % below steady.
 
