@@ -81,7 +81,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,730–2,780 | 169.9 (**169.4**–175.5) | 6 + 6 | 0 |
 | 262,144 | int8 | 13 | 0.1.74 | 10,240 | 1,999 | 2,730–2,770 | 171.1 (**168.0**–173.5) | 6 + 6 | 0 |
 | 409,600 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,815 | 2,720–2,750 | 187.5 (**182.3**–198.8) | 6 | 5.3 |
-| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **two modes: 181–192 slow / 219–232 fast** (12 runs, fast ones late) | 6 + 6 | **5.3** |
+| 524,288 | int8 | 13 | 0.1.74 | 10,240 (3,348 streamed) | 2,399 | 2,650–2,700 | **floor 181.1**; two modes 181–192 / 219–232 (12 runs, fast ones at runs 10–12; transition point unconfirmed) | 6 + 6 | **5.3** |
 | 614,400 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 2,071 | 2,140–2,160 | 171.2 (**163.9**–174.5) | 6 | 10.6 |
 | 786,432 | int8 | 13 | 0.1.74 | 10,240 (6,696 streamed) | 1,445 | 2,100–2,190 | 172.0 (**162.3**–180.3); 64 tok 155.3; 8 tok 115.6 | 6 + 6 | **10.6** |
 | 1,048,576 | int8 | 13 | 0.1.74 | 8,955 (11,924 streamed) | 647 | 1,775–1,906 | 8-token only: 16.7–97.7 | 6 | **18.9** |
@@ -106,7 +106,7 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 
 🔴 **This is not a reason to stop at 262K.** The engine is built to use VRAM *and* host RAM together; moving experts from the host is its normal mode, not a defect. 262K is only the ceiling for "never leaves VRAM". **Usability has to be judged by behaviour** — steady decode across repeated runs, no errors — not by `experts_streamed = 0`. The 524K/1M "does not converge" rows above are a behavioural finding, not a residency one, and the PCIe bill is the first suspect.
 
-**The 512K point is bimodal.** 12 consecutive requests at 524,288 gave 7 slow (181–192 t/s) and 5 fast (219–232), with the fast ones concentrated in the last third (runs 10–12 all fast) — a state change after ~8 runs, not a coin flip. Its neighbours are stable: 400K 187.5 (182.3–198.8), 600K 171.2 (163.9–174.5), and the slow mode sits on the line between them. So 512K is a point anomaly at a power-of-two boundary, not a bandwidth effect.
+**The 512K point is bimodal.** 12 consecutive requests at 524,288 gave 7 slow (181–192 t/s) and 5 fast (219–232), with the fast ones concentrated in the last third (runs 10–12 all fast). The transition point was not pursued — by the usability rule the floor is what matters, and 181 t/s is above 262K's 168. Its neighbours are stable: 400K 187.5 (182.3–198.8), 600K 171.2 (163.9–174.5), and the slow mode sits on the line between them. So 512K is a point anomaly at a power-of-two boundary, not a bandwidth effect.
 
 **Spread is measurement uncertainty, not unusability.** Usability is read from two numbers: the **floor** (the slowest run) and the **first token** (the prefill). By that measure 262K = 168 t/s floor / ~6.0 s, 768K = 162 / 7.5 s, 1M q4_0 = 133 / 9.6 s — all usable; 1M is merely slow. The only tier that is not usable is 2M, and that is a **capacity** failure (1,342 slots), not a speed one.
 
