@@ -75,7 +75,7 @@ See `configs/` — one file per tier, each naming the engine it was measured on.
 
 Rows marked 0.1.74 were measured on the **official shape engine** with clean cards and no `STRATA_NO_ARENA_THP`; the 1M rows are from the 0.1.73 build (kept for the "does it converge" question).
 
-| ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s @128 tok (floor–peak) | runs | PCIe GiB/req |
+| ctx | KV | split | engine | experts resident | free VRAM 4080 | prefill t/s | decode t/s @128 tok (floor–peak) | runs | PCIe GiB / 16K prompt |
 |---:|---|---:|---|---:|---:|---:|---:|---:|---:|
 | 32,768 | fp16 | 13 | 0.1.74 | 10,240 | 2,741 MiB | 2,450–2,510 | 164.3 (**161.0**–167.3) | 6 + 6 | 0 |
 | 131,072 | int8 | 13 | 0.1.74 | 10,240 | 2,477 | 2,730–2,780 | 169.9 (**169.4**–175.5) | 6 + 6 | 0 |
@@ -129,6 +129,8 @@ Side observation: at 780K, int8 and k8v4 stream ~319k experts per request (16K: 
 **Prefill also drifts.** 131K was measured in two rounds on the same config: 2,866 / 2,859 / 2,846, then 2,840 followed by 2,491–2,506. It is the same cold/hot effect as decode, so a single prefill number is a single run, not a property of the tier.
 
 **Free VRAM is a startup snapshot and is not comparable across tiers.** 524K reports more free VRAM (2,399) than 262K (1,999) *despite* twice the KV — because at 524K the request path streamed **3,348** experts (`experts_streamed=3348` in the DONE line) while 32K/131K/262K streamed **0**. So "10,240 resident" at 524K is a startup statement; during a request a third of it goes back to host memory and returns over PCIe.
+
+xperts_streamed accumulates **per chunk**, not as a distinct set: 16K = 4 chunks x ~837 = 3,348; 450K = ~110 chunks x 837 = 92,070; 780K = ~190 chunks x ~1,680 = 319k (more evictions per chunk at that depth). So the PCIe bill scales with prompt length, not with the ctx setting: ~5.3 GiB for 16K, **~146 GiB for 450K**, **~506 GiB for 780K** (at 1.625 MiB per slot-load). At 2.4 GB/s that is ~61 s and ~211 s of pure PCIe transfer respectively — a large part of the long-prompt prefill time.
 
 **It is not disk traffic.** Measured on 524K with four consecutive requests: `Win32_Process.ReadTransferCount` stayed flat at 17,482 MiB (the startup load) and physical-disk reads between the first and last DONE totalled **13.4 MiB**. So the expert streaming is **page cache → VRAM over PCIe**: 3,348 × 1.625 MiB ≈ **5.3 GiB per request** (≈2.2 s at the 2.4 GB/s external link), not disk. The `PCIe GiB/req` column is that estimate; startup is ~12 GiB of disk read, once.
 
