@@ -88,6 +88,17 @@ Rows marked 0.1.74 were measured on the **official shape engine** with clean car
 | 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) — capacity-bound | 1 | **32.2** |
 | 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,600–1,715 | 150.9 (**132.9**–176.7); single 128-tok 161.7 | 6 + 6 (+6 yarn) | **10.8** |
 
+### KV type at 1M (single 128-token request each, split 13 except q4_0 = 12)
+
+| KV | slots | free 4080 | free 2080Ti | MemAvailable min | streamed | prefill t/s | decode t/s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| fp16 | **2,850** | 649 MiB | 804 MiB | 4.39 GiB | **36,344** | 777 | 80.3 |
+| int8 | 8,955 | 647 | 804 | 4.56 | 11,924 | 1,875 | 112.5 |
+| fp8 | 8,955 | 647 | 804 | 4.51 | 11,924 | 1,700 | 109.1 |
+| k8v4 | **10,087** | 1,209 | 804 | 4.48 | 7,396 | 1,936 | 145.8 |
+| q4_0 | **10,240** | 2,415 | 1,750 | 4.41 | 6,784 | 1,692 | 161.7 |
+
+fp16 does not fail — it starts and collapses: the cache falls to 2,850 slots and one request streams 36,344 experts. fp8 is byte-identical to int8 in every counter (same bytes per cell), so it buys nothing here. **k8v4 is the free lunch**: 10,087 slots, 1,209 MiB left on the primary card, 7,396 streamed, 145.8 t/s — between int8 and q4_0 on both counts. Quality was not tested in this round.
 `runs` = consecutive requests in one process; the steady value is the mean of the last 3 (the first is the cold run). Per-tier raw rows, including 2080Ti free VRAM: `data/measured-0174.tsv` (official engine) and `data/measured.tsv` (0.1.73, kept as the earlier set).
 
 ⚠️ **The 1M rows and every number in `data/measured.tsv` were taken with `STRATA_NO_ARENA_THP=1`** — the 0.1.74 rows above were not. Dropping it on our **0.1.73 build** raised 262K from 107.9 to 118.1 and cut the spread from 11.3 % to 0.3 % — see [Status](#status-2026-12-05). (The flag was only measured on 0.1.73; 0.1.74 + flag was not run.)
