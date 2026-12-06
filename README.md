@@ -224,6 +224,72 @@ What to ship: **32K s14; 262K–700K s15; 1M s13** when the primary card's headr
 
 The per-window files are `configs/window-*.json`. The older `configs/*.json` are the one-split sweep (12-05) and are kept as history — including the 1M split 11/12 pair that is the evidence behind Trap 3.
 
+## Cross-session timings are not comparable until you record the clock (2026-12-06)
+
+The same binary, same pack, same prompt, same `drafts 0 of 0` gave **151–157 tok/s in one session and 80–92 in another** — 1.8×. It was not the weights: the 4080 was at 2280 MHz in one and 825–930 MHz in the other.
+
+Consequence: any A/B that compares two sessions is measuring the clock, not the change. Our first pass called the abliterated build "17.5% slower"; a same-session, back-to-back, clock-filtered rerun (drop pairs more than 150 MHz apart) put it at **0.3–1.6%**:
+
+| window | abliterated | stock | difference |
+|---|---|---|---|
+| 32K | 150.9/156.5/150.7/144.6 | 154.4/158.5/153.8/148.7 | +1.3–2.8% |
+| 128K | 151.0/155.0/149.1/145.0 | 146.1/156.4/151.6/147.5 | −3.4–+1.7% |
+| 256K | 150.4/153.9/149.0/144.9 | 152.3/155.1/150.3/146.3 | +0.8–1.3% |
+| 512K | 140.7/143.7 | 150.4/153.3 | +6.7–6.9% (A truncated at 128 tok) |
+| 716K | 142.5/139.3/134.4 | 144.6/147.5/141.7 | +1.5–5.9% (same) |
+
+Prefill agreed within 2% at every window. **Record `nvidia-smi` clock, power and temperature next to every throughput number**, and only compare runs inside one clock band.
+
+## Thinking levels: four, and more is not better (2026-12-06)
+
+Qwen4 takes OpenAI's `reasoning_effort`. The engine accepts `off/low/medium/high/xhigh/max`, and unknown strings are refused with HTTP 400 (not silently ignored). Measured on Qwen4-35B-A3B IQ4_XS, 32K window, temp 0:
+
+| level sent | thinking chars | completion tokens | maps to (Qwen docs) |
+|---|---:|---:|---|
+| none / off | 0 | 92 | thinking disabled |
+| low | 676 | — | low |
+| medium | 1202 | 578 | high |
+| high | 1202 | 576 | high |
+| xhigh | 1477 | 694 | xhigh |
+| max | 1477 | 694 | xhigh |
+
+So there are **four real settings**, not six: `medium` and `max` are aliases. Expose `off / low / high / max`.
+
+**A higher level is not a higher score.** Eight questions × four levels (greedy, max 4096, truths computed by script):
+
+| question | off | low | high | max |
+|---|---|---|---|---|
+| 23×17 | ✓ | ✓ | ✓ | ✓ |
+| +20% then −20% | ✓ | ✓ | ✓ | ✓ |
+| 5 queens on 5×5, rotations and mirrors counted | ✓ 10 | ✗ 2 | ✗ 2 | ✗ 8 |
+| 24 from 3,3,8,8 | ✓ | ✓ | ✓ | ✓ |
+| fresh sudoku | ✗ | ✗ | ✗ | ✗ |
+| 1–1000 divisible by 7 and containing digit 7 | ✗ 35 | ✓ 39 | ✓ 39 | ✓ 39 |
+| 5-house elimination puzzle | ✓ | ✓ | ✓ | ✓ |
+| 800-word story, 3 timeline contradictions | ✓ | ✓ | ✓ | ✓ |
+
+Three findings worth keeping: **easy questions pay for thinking and buy nothing** (0→142 thinking tokens, same latency, same answers); **counting questions can get worse with thinking** (the 5-queens level took "up to rotation" and answered 2); **the right level is per question type, not per model**.
+
+Same suite on the other two local models: `SC117 Q2_0` scored 4/8 at off, 6/8 at low and high, **7/8 at max** — the opposite direction; `APEX 4.7 35B` does not accept the parameter at all (identical output with and without) and scored 3/8. **Model choice outweighs level choice by a wide margin.**
+
+## `.strata` on Turing: the kernel asks for 512 bytes too much (2026-12-06)
+
+Qwen4 `.strata` packs start and answer on a single RTX 4080 (12 GB): Compact (11.49 GB), 32K, `--ple q4`, `--ple-io mmap`, **prefill of a 16,123-token prompt completed in 18 s** and the needles came back correct.
+
+On a 2080 Ti (sm_75) the same model dies at the first prefill with `gdn_chunk kkt: invalid argument`. Upstream root cause (issue #8425): `gdn_chunk_kkt_kernel` requests **66,048 B** of dynamic shared memory, and Turing's opt-in limit is **65,536 B**; the extra 512 bytes come from the `ssm_state_size + 1` row pad. Not "Turing unsupported", a 512-byte overflow.
+
+Quality note: Compact alone costs too much. On the same eight-question suite it scored **4/8** (story 2/3), consistent with its 89.29% top-1 against BF16.
+
+## 0.1.75.1 measured on this box: no gain (2026-12-06)
+
+The 0.2.28 release promises 1.5–4× faster prompt reading. On our GGUF path (trunk split + pack, 0.1.74 → 0.1.75.1, same configs):
+
+- four windows, 16K prompt: best case **+9.3%** (32K), others under 5%;
+- 1,039,439-token prompt: **655.1 s vs 649.3 s** — 0.9% slower;
+- eight answer sets byte-identical (sha), three needles identical.
+
+So the gain does not appear on this path. Likely it belongs to the app's own tier builds (`Compact`/`Balanced`/`Ultra`) rather than a GGUF trunk split; that is a hypothesis, not measured.
+
 ## Method: four numbers, and one rule that changes them all
 
 Every tier reports exactly four numbers: **free VRAM (each card)**, **free system RAM**, **prefill**, **decode**.
