@@ -334,14 +334,15 @@ The `configs/*.json` files also carried `"STRATA_NO_ARENA_THP": "1"` in their `e
 ## The three traps
 
 1. **`--vram-reserve-mib` and `--expert-cache` did not reach the allocator.** At 32K, `512` vs `1024` produce an identical 2,751 MiB free and an identical 10,240 slots; at 262K, `1024` vs `1536` and `--expert-cache 8192` likewise change nothing (`10,240` slots, `16,640 MiB` in the INFO line). The engine's own LOW warning recommends raising the reserve, and raising it does nothing. Whether this is a wiring bug or a precondition we missed is written up in a **draft issue (not yet filed)**; the effect on this table is that *no tier's free VRAM was tuned by us*.
-2. **`--kv-resident` fails at load, with either KV type.** `--kv fp16 --kv-resident 20480` and `--kv int8 --kv-resident 20480` both abort with `cublasGemmEx` status 14. The failure follows `--kv-resident`, not the KV format — which is why 1M has no path that moves KV out of VRAM today, and `--ple-io ram` also fails earlier with Windows error 1453 (quota) on this 32 GB machine.
+2. **`--kv-resident` failed at load on engine 0.1.74 — it works on 0.1.77 (2026-12-08 update).** On 0.1.74, `--kv fp16 --kv-resident 20480` and `--kv int8 --kv-resident 20480` both abort with `cublasGemmEx` status 14. On **engine 0.1.77 (Strata 0.2.29)**, `--max-context 1048576 --kv int8 --kv-resident 20480` starts and runs: **10,240/10,240 experts resident**, decode **83.3 t/s** on a 2.2K prompt, no status 14, K/V 3.09 GiB in pinned RAM (MemAvail 8.96 GB at start). fp16 was not retested. `--ple-io ram` still fails earlier with Windows error 1453 (quota) on this 32 GB machine.
 3. **More resident experts can be slower.** At 1M with `q4_0` KV: `--layer-split 12` keeps 9,609 experts and decodes at 52–79 t/s; `--layer-split 11` keeps **10,093** experts and decodes at 38–63. Decode follows the slowest card, not the residency rate: every layer moved onto the 2080Ti is a layer the faster sm_89 card does not execute.
 
 ## What did not work
 
-- **1M context, int8 KV:** starts, but experts fall to 6,761 and decode to 19 t/s.
-- **1M, `q4_0` KV:** starts with 9,609 experts, but decode never converges (43–79). Not usable; **not** declared dead — it is gated on `--kv-resident` being fixed and on the PR landing.
+- **1M context, int8 KV:** on 0.1.74 without `--kv-resident` this was experts → 6,761 and decode → 19 t/s. **2026-12-08, engine 0.1.77 with `--kv-resident 20480`:** 10,240/10,240 experts resident, decode 83.3 t/s — a working 1M path (short prompts only; long-prompt quality not yet tested).
+- **1M, `q4_0` KV:** starts with 9,609 experts, but decode never converges (43–79) — see trap #3. Superseded for the 1M use case by the int8 + `--kv-resident` path above; the `q4_0` shape is kept only as the measurement that shows residency and decode do not move together.
   - Context caveat: the engine warns `--max-context 1048576 is past the model's trained context of 262144 and no rope scaling is active`. Adding `--rope-scaling yarn --rope-scale 4` does **not** fix it — 6 runs on the official 0.1.74 gave `103.6 / 51.9 / 55.9 / 127.8 / 55.2 / 55.6`, i.e. still non-monotonic. The instability is not just missing YaRN.
+- **Long prompts at 1M, `--kv-resident`:** the prompt path borrows 2,010 slots and **1,412 of them have no RAM copy** (`streamed from the model file during every chunk`) — long-prompt prefill will hit the disk. Untested beyond a 2.2K prompt.
 - **`--ple-io ram`:** Windows error 1453; `mmap` works.
 
 ## Next shape
