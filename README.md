@@ -339,10 +339,10 @@ The `configs/*.json` files also carried `"STRATA_NO_ARENA_THP": "1"` in their `e
 
 ## What did not work
 
-- **1M context, int8 KV:** on 0.1.74 without `--kv-resident` this was experts → 6,761 and decode → 19 t/s. **2026-12-08, engine 0.1.77 with `--kv-resident 20480`:** 10,240/10,240 experts resident, decode 83.3 t/s — a working 1M path (short prompts only; long-prompt quality not yet tested).
+- **1M context, int8 KV:** on 0.1.74 without `--kv-resident` this was experts → 6,761 and decode → 19 t/s. **2026-12-08, engine 0.1.77 with `--kv-resident 20480`:** 10,240/10,240 experts resident, decode 83.3 t/s on a 2.2K prompt — a working 1M path. **Long prompts measured 2026-12-08:** 92,025 tok → prefill **2,519 tok/s** (36.5 s), decode **119.5**, 60.3 GB read; 308,151 tok → prefill **2,304 tok/s** (133.7 s), decode **103.6**, 147.5 GB read (≈1.1 GB/s sustained). Memory, not speed, is the limit: free RAM after a 300K prompt was **0.49 GB**.
 - **1M, `q4_0` KV:** starts with 9,609 experts, but decode never converges (43–79) — see trap #3. Superseded for the 1M use case by the int8 + `--kv-resident` path above; the `q4_0` shape is kept only as the measurement that shows residency and decode do not move together.
   - Context caveat: the engine warns `--max-context 1048576 is past the model's trained context of 262144 and no rope scaling is active`. Adding `--rope-scaling yarn --rope-scale 4` does **not** fix it — 6 runs on the official 0.1.74 gave `103.6 / 51.9 / 55.9 / 127.8 / 55.2 / 55.6`, i.e. still non-monotonic. The instability is not just missing YaRN.
-- **Long prompts at 1M, `--kv-resident`:** the prompt path borrows 2,010 slots and **1,412 of them have no RAM copy** (`streamed from the model file during every chunk`) — long-prompt prefill will hit the disk. Untested beyond a 2.2K prompt.
+- **Long prompts at 1M, `--kv-resident`:** the prompt path borrows 2,010 slots and **2,010 of them have no RAM copy** (`streamed from the model file during every chunk`) — long-prompt prefill reads the model folder. Measured: 92,025 tok → 60.3 GB read, 308,151 tok → 147.5 GB, both at ≈1–1.7 GB/s with no prefill stall. Content quality on long prompts is still unmeasured (no needle test).
 - **`--ple-io ram`:** Windows error 1453; `mmap` works.
 
 ## Next shape
