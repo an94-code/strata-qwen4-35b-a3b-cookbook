@@ -133,6 +133,21 @@ All rows here were measured on the **official shape engine (0.1.74)** with clean
 | 2,097,152 | int8 | 13 | 0.1.74 | **1,342 (20,296 streamed)** | 0 | 1,014 | 49.5 (single cold) — capacity-bound | 1 | **32.2** |
 | 1,048,576 | q4_0 | 12 | 0.1.74 | 10,240 (6,784 streamed) | 2,415 | 1,600–1,715 | 150.9 (**132.9**–176.7); single 128-tok 161.7 | 6 + 6 (+6 yarn) | **10.8** |
 
+### Engine 0.1.74 → 0.1.77: long prompts only (2026-12-09)
+
+Two long-prompt A/Bs on the same box, same profile, only the `exe` swapped (0.1.74 `4b13772d7b0a` vs the 0.1.77 shape engine that ships as Strata 0.2.29). Both were 3 vs 3, `temperature 0`, whole-profile switch (two boots, not alternating per request):
+
+| material | 0.1.74 decode | 0.1.77 decode | delta | ranges |
+|---|---:|---:|---:|---|
+| 60,036-character prompt, `max_tokens 96` | 108.6 (median of 3) | **124.4** (median of 3) | **+14.5%** | 107.4–112.2 vs 119.8–126.7 |
+| 92,031-token prompt, `max_tokens 160` | 97.1 (median of 3) | **112.7** (median of 3) | **+16.1%** | 93.0–102.0 vs 102.2–115.3 |
+
+Read this narrowly:
+
+- **The gain is on the decode side, on long prompts only.** At 2,130 prompt tokens the two engines' ranges overlap (114.4 [108.2–119.8] vs 118.4 [116.4–121.3]) — **short prompts do not separate**, and this is not a "16% faster engine" claim.
+- **The first token gets slightly slower:** 47.08 s → 47.63 s at 92,031 tokens (+0.55 s, ranges also non-overlapping). Prefill is not faster in this pair; the whole gain sits in decode.
+- Content quality on long prompts is still **unmeasured** — no needle test was run on either prompt.
+
 ### KV type at 1M (single 128-token request each, split 13 except q4_0 = 12)
 
 | KV | slots | free 4080 | free 2080Ti | MemAvailable min | streamed | prefill t/s | decode t/s |
